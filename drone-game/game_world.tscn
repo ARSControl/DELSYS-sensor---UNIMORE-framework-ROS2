@@ -1,0 +1,369 @@
+[gd_scene load_steps=15 format=3 uid="uid://ce3awjeb1ydrs"]
+
+[ext_resource type="PackedScene" uid="uid://dli56gxplt8ui" path="res://drone.glb" id="1_w4hf1"]
+[ext_resource type="PackedScene" uid="uid://dvxkhpymbilst" path="res://ring_1.tscn" id="2_sca7v"]
+[ext_resource type="Script" path="res://course_manager.gd" id="3_hdvlt"]
+[ext_resource type="Script" path="res://ros_bridge.gd" id="4_uyfef"]
+
+[sub_resource type="GDScript" id="GDScript_sf0hg"]
+resource_name = "game_world.gd"
+script/source = "extends Node3D
+
+var score := 0
+var errors := 0
+var game_active := true
+@onready var ros_bridge = $ROSBridge
+
+func _ready():
+	# Configure window to run in borderless mode
+	DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, true)
+	# Wait for one frame execution to guarantee all nodes have fully loaded
+	await get_tree().process_frame
+	
+	# Fetch references to core node hierarchy components
+	var drone = get_node(\"drone\")
+	var ring = get_node(\"ring1\") 
+	var camera = drone.get_node(\"Camera3D\") 
+	var ring_col = ring.get_node(\"AreaPassaggio/CollisionShape3D\") 
+	var green_center = drone.get_visual_center()
+	
+	# Extract isolated visual center coordinate tracking parameters
+	var pos_x = green_center.x  # 0.6
+	var pos_y = green_center.y  # -1.64371
+	var pos_z = green_center.z  # -0.35
+	
+	# Display startup spatial configuration parameters to the log terminal
+	print(\"\\n--- INITIAL POSITIONS REPORT ---\")
+	print(\"DRONE:   pos \", drone.global_position, \" | rot \", drone.rotation_degrees)
+	print(\"GREEN CROSS X: \", pos_x, \" | Y: \", pos_y, \" | Z: \", pos_z)
+	print(\"RING:    pos \", ring.global_position, \" | rot \", ring.rotation_degrees)
+	print(\"CAMERA:  pos \", camera.position, \" | rot \", camera.rotation_degrees) # Coordinates local to the drone body
+	print(\"RING COLLISION: local pos \", ring_col.position)
+	print(\"---------------------------------\\n\")
+
+func add_point():
+	score += 1
+	print(\"Current Score: \", score)
+	# Forward telemetry score adjustments to the external ROS network bridge
+	if ros_bridge and ros_bridge.has_method(\"publish_score\"):
+		ros_bridge.publish_score(1)
+
+func add_error():
+	score -= 1
+	print(\"Current Score: \", score)
+	# Forward negative score penalties to the external ROS network bridge
+	if ros_bridge and ros_bridge.has_method(\"publish_score\"):
+		ros_bridge.publish_score(-1)
+
+func game_over():
+	game_active = false
+	print(\"GAME OVER!\")
+
+	# Halt all active drone motion and tracking behaviors
+	var drone = get_node(\"drone\")
+	drone.use_ros = false
+	drone.game_active = false
+	# Instantiate end game UI overlays
+	show_game_over_ui()
+	
+func show_game_over_ui():
+	# Clean up redundant game over nodes if they exist
+	var old_lbl = get_node_or_null(\"GameOverLabel\")
+	if old_lbl:
+		old_lbl.queue_free()
+	# Dynamically structure full screen typography labels to deliver final scores
+	var label = Label.new()
+	label.text = \"GAME OVER \\n Score:\" + str(score)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	label.add_theme_font_size_override(\"font_size\", 100)
+	label.add_theme_color_override(\"font_color\", Color.BLACK)
+	
+	add_child(label)
+
+func restart_game():
+	print(\"RESTART GAME!\")
+	game_active = true
+	score = 0
+	errors = 0
+	
+	# Notify the ROS bridge to reset tracking metrics on the Python/Launcher framework sides
+	if has_node(\"ROSBridge\"):
+		$ROSBridge.publish_score(0)
+		
+	# Clean up game over text fields both via explicit node path query and object type matching
+	var label_by_name = get_node_or_null(\"GameOverLabel\") 
+	if label_by_name:
+		label_by_name.queue_free() 
+		
+	for child in get_children():
+		if child is Label:
+			print(\"Rimossa label residua: \", child.text)
+			child.queue_free()
+			
+	# === FIRST RING HANDLING (ring1) ===
+	# Because ring1 is an explicit hardcoded map item in GameWorld, destroy it on reset.
+	# The CourseManager will then automatically regenerate the entire route track array from scratch, 
+	# preventing duplicated geometries or phantom rings from overlapping.
+	var first_ring = get_node_or_null(\"ring1\")
+	if first_ring:
+		print(\"GameWorld: Flushed the hardcoded map element 'ring1'\")
+		first_ring.queue_free()
+	# ===================================
+
+	# Full telemetry and parameter re-initialization of the Drone agent
+	var drone = get_node(\"drone\")
+	if drone:
+		drone.game_active = true
+		drone.use_ros = false # Keeps manual override active until next valid incoming network string packets arrive
+		drone.velocity = Vector3.ZERO
+		drone.ros_velocity = Vector3.ZERO
+		drone.ros_angular_z = 0.0
+		drone.global_position = Vector3(0.0, 2.0, 10.0) # Adjust coordinates here if you require a different spawn vector
+		drone.rotation = Vector3.ZERO
+		
+		# Reset visual rotation smoothing interpolations if the drone contains child skeletal mesh elements
+		var model = drone.get_node_or_null(\"Sketchfab_Scene\") 
+		if model:
+			model.rotation = Vector3.ZERO
+	# Re-trigger track segment setups across Course Management handlers
+	var cm = get_node_or_null(\"CourseManager\")
+	if cm and cm.has_method(\"reset_course\"):
+		cm.reset_course()
+		
+	print(\"Simulation session re-initialized successfully, parameters flushed.\")
+	
+func update_hud_ros():
+	var bridge = get_node_or_null(\"ROSBridge\")
+	if bridge:
+		bridge.publish_score(score) # Validate function signature consistency on destination endpoint
+"
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_b1fy7"]
+sky_horizon_color = Color(0.521929, 0.66142, 0.876183, 1)
+ground_horizon_color = Color(0.285135, 0.754263, 0.203183, 1)
+
+[sub_resource type="Sky" id="Sky_ibpk0"]
+sky_material = SubResource("ProceduralSkyMaterial_b1fy7")
+
+[sub_resource type="Environment" id="Environment_4ei06"]
+background_mode = 2
+sky = SubResource("Sky_ibpk0")
+
+[sub_resource type="GDScript" id="GDScript_d3kxd"]
+resource_name = "drone.gd"
+script/source = "extends CharacterBody3D
+
+const SPEEDS = 30.0
+var ros_velocity := Vector3.ZERO
+var ros_angular_z := 0.0
+const TILT_AMOUNT = 0.3
+var game_active := true
+
+# ROS2 Shared State Registers
+var ros_lx := 0.0
+var ros_ly := 0.0
+var ros_lz := 0.0
+var ros_az := 0.0
+var use_ros := false
+
+func set_ros_velocity(lx: float, ly: float, lz: float, az: float):
+	# Mapping formula: ros_value * speed
+	# Coordinate system remap: Godot uses Y-up. (Left/Right -> X, Up/Down -> Y, Backward/Forward -> Z)
+	# Incoming ROS data stream parsing logic: 
+	#   lx -> EMG muscle throttle (forward speed multiplier)
+	#   ly -> Wrist pitch (Vertical velocity parameter)
+	#   lz -> Wrist roll (Lateral velocity parameter)
+	ros_velocity.x = lz * (lx * SPEEDS)  # Lateral movement scaled with EMG throttle (ROS: lz #lateral)
+	ros_velocity.y = ly * (lx * SPEEDS)  # Vertical movement scaled with EMG throttle (ROS: ly #vertical)
+	ros_velocity.z = -lx * SPEEDS - 5.0  # Forward surge velocity scaled with EMG (Negative Z in Godot is forward) (ROS: lx #emg)
+	ros_angular_z = az
+
+	if not use_ros:
+		use_ros = true
+		print(\"Drone: ROS2 command mode automatically engaged.\")
+		
+func _physics_process(delta):
+	if not game_active:
+		return  # Halt processing threads entirely if game is over
+	var current_speed = SPEEDS
+ 
+	# Direction Calculation Loop
+	var dir = Vector3.ZERO
+	if use_ros:
+		velocity = ros_velocity
+		if ros_az != 0.0: # Currently reserved for future development
+			rotate_y(ros_az * delta * 3.0)
+	else:
+		# Fallback manual keyboard control mapping
+		if Input.is_key_pressed(KEY_A): dir -= transform.basis.z      # Move forward
+		if Input.is_key_pressed(KEY_Z): dir += transform.basis.z      # Move backward
+		if Input.is_key_pressed(KEY_LEFT): dir -= transform.basis.x   # Move left
+		if Input.is_key_pressed(KEY_RIGHT): dir += transform.basis.x  # Move right
+		if Input.is_key_pressed(KEY_DOWN): dir -= transform.basis.y   # Move upward
+		if Input.is_key_pressed(KEY_UP): dir += transform.basis.y     # Move downward
+		
+		velocity = dir.normalized() * current_speed
+
+	move_and_slide()
+	
+	# Visual Model Tilting (LERP)
+	var model = $Sketchfab_Scene
+	var target_tilt_x = 0.0
+	var target_tilt_z = 0.0
+
+	if use_ros:
+		# Mesh tilt is dynamically derived from raw wrist rotation inputs
+		target_tilt_x = max(-0.5, min(ros_velocity.y * 0.2, 0.5)) # Nose pitches downward during descent vectors
+		target_tilt_z = max(-0.5, min(-ros_velocity.x * 0.2, 0.5)) # Side roll tilt allocation
+	else:
+		# Mesh tilt matches active directional keypress states
+		if Input.is_key_pressed(KEY_UP): target_tilt_x = TILT_AMOUNT
+		elif Input.is_key_pressed(KEY_DOWN): target_tilt_x = -TILT_AMOUNT
+		if Input.is_key_pressed(KEY_LEFT): target_tilt_z = TILT_AMOUNT
+		elif Input.is_key_pressed(KEY_RIGHT): target_tilt_z = -TILT_AMOUNT
+
+	# Unified visual smoothing pass applicable to both control modes
+	model.rotation.x = lerp(model.rotation.x, target_tilt_x, delta * 5.0)
+	model.rotation.z = lerp(model.rotation.z, target_tilt_z, delta * 5.0)
+
+# EMPIRICAL TESTING CALIBRATION OFFSET VALUES
+var visual_offset = Vector3(6.0, 3.5, -3.5) 
+
+# Transforms local structural offsets into global 3D space vectors
+func get_visual_center() -> Vector3:
+	# Extracts baseline spatial positions (global_position) 
+	# and accumulates the vector offset rotated across the current drone orientation transform basis Matrix
+	return global_position + (global_transform.basis * visual_offset)
+
+@onready var debug_mesh_node: MeshInstance3D = $DebugMesh
+
+func _process(_delta: float):
+	if OS.is_debug_build():
+		_update_debug_visuals()
+		print_telemetry_live()
+
+func print_telemetry_live():
+	var green = get_visual_center()
+	var node_ring = get_node_or_null(\"../ring1\")
+	if node_ring:
+		# Calculate full spatial 3D distance between the transformed crosshair target and the ring origin
+		var dist = green.distance_to(node_ring.global_position)
+
+func _update_debug_visuals():
+	var imm_mesh: ImmediateMesh = debug_mesh_node.mesh
+	imm_mesh.clear_surfaces()
+	imm_mesh.surface_begin(Mesh.PRIMITIVE_LINES)
+	# Render localized center crosshair coordinates (0,0,0)
+	var size = 2
+	imm_mesh.surface_set_color(Color.RED)
+	# X Axis
+	imm_mesh.surface_add_vertex(Vector3(-size, 0, 0))
+	imm_mesh.surface_add_vertex(Vector3(size, 0, 0))
+	# Y Axis
+	imm_mesh.surface_add_vertex(Vector3(0, -size, 0))
+	imm_mesh.surface_add_vertex(Vector3(0, size, 0))
+	
+	# Render transformed crosshair indicators matching visual offsets
+	var offset = visual_offset 
+	imm_mesh.surface_set_color(Color.GREEN)
+	# Shifted X Axis
+	imm_mesh.surface_add_vertex(offset + Vector3(-size, 0, 0))
+	imm_mesh.surface_add_vertex(offset + Vector3(size, 0, 0))
+	# Shifted Y Axis
+	imm_mesh.surface_add_vertex(offset + Vector3(0, -size, 0))
+	imm_mesh.surface_add_vertex(offset + Vector3(0, size, 0))
+	
+	# Render a structural reference vector line linking origins
+	imm_mesh.surface_set_color(Color.YELLOW)
+	imm_mesh.surface_add_vertex(Vector3.ZERO)
+	imm_mesh.surface_add_vertex(offset)
+	
+	imm_mesh.surface_end()
+
+func debug_z_passaggio():
+	var green = get_visual_center()
+	var node_ring = get_node_or_null(\"../ring1\")
+	
+	if node_ring:
+		# Transform global crosshair position coordinates into local ring transform coordinate frames
+		# Within the local Z vector framework of the ring target, 0.0 indicates absolute coplanar entry alignment
+		var local_pos = node_ring.to_local(green)
+		
+		# Enforce boundary logs tracking within a tight 1-meter tracking window
+		if abs(local_pos.z) < 1.0:
+			print(\"RING PROXIMITY ENGAGED -> Local Z: \", local_pos.z)
+			
+			# Evaluate crossing detection when tracking coordinates breach zero boundaries
+			if local_pos.z > 0 and local_pos.z < 0.1:
+				print(\"!!! WARNING: ENTERING RING GEOMETRY INTERSECTION PLANE !!!\")
+"
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_h7jch"]
+albedo_color = Color(0.196078, 0.54902, 0.196078, 1)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_1yi0u"]
+size = Vector3(0.4, 0.15, 0.4)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_mqeal"]
+no_depth_test = true
+vertex_color_use_as_albedo = true
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_5nrc4"]
+no_depth_test = true
+vertex_color_use_as_albedo = true
+
+[sub_resource type="ImmediateMesh" id="ImmediateMesh_p0dh3"]
+
+[node name="GameWorld" type="Node3D"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1.99371, 0)
+script = SubResource("GDScript_sf0hg")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_4ei06")
+
+[node name="drone" type="CharacterBody3D" parent="."]
+transform = Transform3D(0.1, 0, 0, 0, 0.1, 0, 0, 0, 0.1, 0, 0, 0)
+motion_mode = 1
+safe_margin = 0.01
+script = SubResource("GDScript_d3kxd")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="drone"]
+transform = Transform3D(8.66025, -3.53553, 3.53554, 0, 7.07107, 7.07106, -5, -6.12372, 6.12373, 0, 6.24417, 0)
+light_energy = 1.5
+shadow_enabled = true
+
+[node name="CSGBox3D" type="CSGBox3D" parent="drone"]
+transform = Transform3D(10, 0, 0, 0, 9.9996, 0.0891851, 0, -0.0891851, 9.9996, -7.30403, -1712.09, 31.3808)
+use_collision = true
+size = Vector3(100000, -100, 100000)
+material = SubResource("StandardMaterial3D_h7jch")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="drone"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.07281, 0, -3.45517)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="drone"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.18018, 0, -3.56026)
+shape = SubResource("BoxShape3D_1yi0u")
+
+[node name="Sketchfab_Scene" parent="drone" instance=ExtResource("1_w4hf1")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4.01842, 0)
+
+[node name="Camera3D" type="Camera3D" parent="drone"]
+transform = Transform3D(10, 0, 0, 0, 9.84808, 1.73648, 0, -1.73648, 9.84808, 0, 18.6737, 44.8207)
+fov = 92.7082
+
+[node name="DebugMesh" type="MeshInstance3D" parent="drone"]
+material_override = SubResource("StandardMaterial3D_mqeal")
+material_overlay = SubResource("StandardMaterial3D_5nrc4")
+mesh = SubResource("ImmediateMesh_p0dh3")
+
+[node name="ring1" parent="." instance=ExtResource("2_sca7v")]
+
+[node name="CourseManager" type="Node3D" parent="."]
+script = ExtResource("3_hdvlt")
+ring_scene = ExtResource("2_sca7v")
+
+[node name="ROSBridge" type="Node" parent="."]
+script = ExtResource("4_uyfef")

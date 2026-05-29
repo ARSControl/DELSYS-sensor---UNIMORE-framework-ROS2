@@ -1,0 +1,20 @@
+[gd_scene load_steps=3 format=3 uid="uid://dvxkhpymbilst"]
+
+[ext_resource type="Script" path="res://ring_1.gd" id="1_msu20"]
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_55pt5"]
+radius = 6.0
+
+[node name="ring1" type="CSGTorus3D"]
+transform = Transform3D(1, 0, 0, 0, -4.37114e-08, -1, 0, 1, -4.37114e-08, 0, 5, -10)
+inner_radius = 2.5
+outer_radius = 3.0
+sides = 64
+ring_sides = 16
+script = ExtResource("1_msu20")
+
+[node name="AreaPassaggio" type="Area3D" parent="."]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="AreaPassaggio"]
+transform = Transform3D(1, 0, 0, 0, 1, -8.35187e-23, 0, -8.35187e-23, 1, 0, 0, 0)
+shape = SubResource("CylinderShape3D_55pt5")

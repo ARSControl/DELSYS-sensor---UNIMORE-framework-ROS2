@@ -1,0 +1,11 @@
+read_data_node:
+  ros__parameters:
+    timer_flag: False
+    timer_value: 60
+    num_sensors: 4
+    # Component value fixed → sensor_id
+    component_to_sensor_id:
+      '000014c01-000e-0000-0000-000000000000': 1
+      '000014bb9-000e-0000-0000-000000000000': 2
+      '000014bac-000e-0000-0000-000000000000': 3
+      '000014bcd-000e-0000-0000-000000000000': 4

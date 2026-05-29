@@ -1,0 +1,67 @@
+# =========================
+# ROS2
+# =========================
+build/
+install/
+log/
+
+# =========================
+# Python
+# =========================
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.so
+venv/
+.env
+
+# =========================
+# VSCode / IDE
+# =========================
+.vscode/
+.idea/
+
+# =========================
+# Linux / misc
+# =========================
+.DS_Store
+*.swp
+
+# =========================
+# CSV outputs
+# =========================
+delsys-bridge/csv_test/
+
+# =========================
+# Godot exported binaries
+# =========================
+delsys-bridge/Godot_v4.3-stable_linux.x86_64
+delsys-bridge/Godot_v4.3-stable_linux.x86_64.zip
+
+# =========================
+# ROS2 generated files
+# =========================
+**/build/
+**/install/
+**/log/
+
+delsys-bridge/Godot_v4.3-stable_linux.x86_64
+
+# Python
+__pycache__/
+*.pyc
+
+# ROS2 build files
+ros2_ws/build/
+ros2_ws/install/
+ros2_ws/log/
+build/
+install/
+log/
+
+# Generated/test data
+delsys-bridge/csv_test/*.csv
+
+# Large local binaries
+delsys-bridge/Godot_v4.3-stable_linux.x86_64
