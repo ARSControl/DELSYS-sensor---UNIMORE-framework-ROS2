@@ -4,3 +4,5 @@ modify line 24:
 in delsys_bridge/delsys_connector_ros.py line 24
 
 in delsys_bridge/AeroPy/TrignoBase.py insert key and license 
+
+download godot
