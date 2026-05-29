@@ -65,3 +65,10 @@ delsys-bridge/csv_test/*.csv
 
 # Large local binaries
 delsys-bridge/Godot_v4.3-stable_linux.x86_64
+
+# Local Godot executable - do not version
+delsys_bridge/Godot_v4.3-stable_linux.x86_64
+delsys_bridge/Godot_v4.3-stable_linux.x86_64.zip
+
+# Generated/test CSV data
+delsys_bridge/csv_test/*.csv

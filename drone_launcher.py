@@ -26,7 +26,7 @@ import re
 # PORTS, PATHS AND IMAGES CONFIG
 # ─────────────────────────────────────────────
 HOME          = os.path.expanduser("~")
-DELSYS_DIR    = os.path.join(HOME, "delsys_demo")
+DELSYS_DIR    = os.path.join(HOME, "delsys-unimore")
 ROS_WS        = os.path.join(DELSYS_DIR, "ros2_ws")
 BRIDGE_DIR    = os.path.join(DELSYS_DIR, "delsys_bridge")
 ROS_SETUP     = "/opt/ros/humble/setup.bash"
