@@ -16,9 +16,8 @@ clr.AddReference("System.Collections")
 
 from Aero import AeroPy
 
-key = "MIIBKjCB4wYHKoZIzj0CATCB1wIBATAsBgcqhkjOPQEBAiEA/////wAAAAEAAAAAAAAAAAAAAAD///////////////8wWwQg/////wAAAAEAAAAAAAAAAAAAAAD///////////////wEIFrGNdiqOpPns+u9VXaYhrxlHQawzFOw9jvOPD4n0mBLAxUAxJ02CIbnBJNqZnjhE50mt4GffpAEIQNrF9Hy4SxCR/i85uVjpEDydwN9gS3rM6D0oTlF2JjClgIhAP////8AAAAA//////////+85vqtpxeehPO5ysL8YyVRAgEBA0IABAPekLGWqUycYyJdJdlhipFnPft4/2bHwJike3/9xXq9nLyUpfOcAkm+vMp9RbrFdv/iqvX68VCJ/q0nGIUPz5I="
-license = "<License><Id>62028a34-1f14-4e36-9519-5ad94bf7a615</Id><Type>Trial</Type><Quantity>10</Quantity><LicenseAttributes><Attribute name=\"Software\">VS2012</Attribute></LicenseAttributes><ProductFeatures><Feature name=\"Sales\">True</Feature><Feature name=\"Billing\">False</Feature></ProductFeatures><Customer><Name>John Doe</Name><Email>johndoe@delsys.test.com</Email></Customer><Expiration>Tue, 13 Oct 2099 04:00:00 GMT</Expiration><Signature>MEUCIAsdXL4lG6yv/lj0XwV+ehWNqAkSt/+p113+pFgh3H7RAiEAuHjdN/t7x708kY/e/Skc+z20WRMvTch+wulK4NHYXT8=</Signature></License>"
-
+key = ""
+license = ""
 
 class TrignoBase():
     """
