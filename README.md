@@ -283,26 +283,6 @@ Disadvantages:
 
 ---
 
-## ±5.5 mV RMS
-
-Advantages:
-
-* Higher sensitivity.
-* Better detection of small contractions.
-
-Recommended for:
-
-* Finger extensors
-* Tibialis anterior
-* Small muscles
-
-Disadvantages:
-
-* Higher saturation risk.
-* More difficult calibration.
-
----
-
 # Accelerometer Configuration
 
 The accelerometer range is expressed in multiples of gravity:
