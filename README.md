@@ -244,11 +244,7 @@ Bandpass 20–450 Hz
 
 ---
 
-# Why RMS EMG Instead of Raw 4000 Hz?
-
-Using raw EMG at 4000 Hz is unnecessary for this application.
-
-The selected mode:
+# Why RMS EMG?
 
 ```text
 EMG RMS (148 Hz, 100 ms window)
