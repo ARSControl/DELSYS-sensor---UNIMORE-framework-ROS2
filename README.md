@@ -303,24 +303,6 @@ Disadvantages:
 
 ---
 
-## Recommended Setup
-
-Start with:
-
-```text
-±11 mV RMS
-```
-
-Only switch to:
-
-```text
-±5.5 mV RMS
-```
-
-if weak contractions are difficult to distinguish.
-
----
-
 # Accelerometer Configuration
 
 The accelerometer range is expressed in multiples of gravity:
@@ -344,30 +326,6 @@ Advantages:
 
 ---
 
-## ±16g
-
-Maximum measurable acceleration:
-
-```text
-±156.9 m/s²
-```
-
-Advantages:
-
-* Suitable for impacts and violent vibrations.
-
-Disadvantages:
-
-* Lower resolution.
-
-For this drone simulation:
-
-```text
-±2g is recommended.
-```
-
----
-
 # Gyroscope Configuration
 
 The gyroscope range is expressed in:
@@ -385,24 +343,6 @@ Advantages:
 
 ---
 
-## ±2000 dps
-
-Advantages:
-
-* Supports very fast rotations.
-
-Disadvantages:
-
-* Lower precision.
-
-For this application:
-
-```text
-±250 dps is recommended.
-```
-
----
-
 # Manual Startup Procedure
 
 If needed, the system can also be started manually.
@@ -414,7 +354,7 @@ If needed, the system can also be started manually.
 From:
 
 ```text
-delsys_demo/ros2_ws
+ros2_ws
 ```
 
 run:
@@ -469,7 +409,7 @@ ros2 run drone_controller drone_controller_node
 Inside:
 
 ```text
-delsys_demo/delsys_bridge
+delsys_bridge
 ```
 
 run:
@@ -477,7 +417,7 @@ run:
 ```bash
 source /opt/ros/humble/setup.bash
 
-source ~/delsys_demo/ros2_ws/install/setup.bash
+source ~/delsys-unimore/ros2_ws/install/setup.bash
 
 python3 hud.py
 ```
@@ -489,7 +429,7 @@ python3 hud.py
 Inside:
 
 ```text
-delsys_demo/delsys_bridge
+delsys_bridge
 ```
 
 become root:
@@ -512,12 +452,6 @@ The bridge will:
 * Perform EMG calibration.
 * Start/stop recording sessions.
 
-For additional deployment details refer to:
-
-```text
-DelsysLinuxDeploymentPackage_2_9_6_1086/README.txt
-```
-
 ---
 
 ## 7. Start ROSBridge
@@ -525,7 +459,7 @@ DelsysLinuxDeploymentPackage_2_9_6_1086/README.txt
 From:
 
 ```text
-delsys_demo/ros2_ws
+ros2_ws
 ```
 
 run:
@@ -592,6 +526,6 @@ while EMG activity is used to modulate speed and boost behaviour.
 
 # Authors
 
-University of Modena and Reggio Emilia (UNIMORE)
+University of Modena and Reggio Emilia (UNIMORE) - Alessandra Fava
 
 Human–Machine Interaction Demo using Delsys Trigno Sensors, ROS2 Humble and Godot Engine.
