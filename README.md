@@ -188,6 +188,27 @@ This mapping is fundamental because the entire ROS pipeline identifies sensors u
 
 ---
 
+# Launching the Demo
+
+The entire system can be launched through:
+
+```bash
+python3 drone_launcher.py
+```
+
+The launcher automatically:
+
+1. Builds the ROS workspace.
+2. Starts ROSBridge.
+3. Starts EMG processing.
+4. Starts IMU processing.
+5. Starts the Drone Controller.
+6. Starts the Delsys bridge.
+7. Opens the Godot simulation.
+8. Displays the integrated monitoring GUI.
+
+---
+
 # Sensor Assignment Logic
 
 The demo follows a simple convention:
@@ -383,27 +404,6 @@ For this application:
 ```text
 ±250 dps is recommended.
 ```
-
----
-
-# Launching the Demo
-
-The entire system can be launched through:
-
-```bash
-python3 drone_launcher.py
-```
-
-The launcher automatically:
-
-1. Builds the ROS workspace.
-2. Starts ROSBridge.
-3. Starts EMG processing.
-4. Starts IMU processing.
-5. Starts the Drone Controller.
-6. Starts the Delsys bridge.
-7. Opens the Godot simulation.
-8. Displays the integrated monitoring GUI.
 
 ---
 
