@@ -2,7 +2,16 @@ FROM ros:humble-ros-base
 
 SHELL ["/bin/bash", "-c"]
 
-RUN apt-get update && apt-get install -y \
+ARG GODOT_VERSION=4.3
+ARG GODOT_RELEASE=stable
+ARG GODOT_ZIP=Godot_v${GODOT_VERSION}-${GODOT_RELEASE}_linux.x86_64.zip
+ARG GODOT_BIN_NAME=Godot_v${GODOT_VERSION}-${GODOT_RELEASE}_linux.x86_64
+ARG GODOT_URL=https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-${GODOT_RELEASE}/${GODOT_ZIP}
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
+    curl \
+    unzip \
     python3-pip \
     python3-colcon-common-extensions \
     ros-humble-rosbridge-server \
@@ -42,8 +51,21 @@ RUN apt-get update && apt-get install -y \
 
 RUN pip3 install --no-cache-dir PyQt5 pyparsing pythonnet
 
-WORKDIR /root/delsys-unimore
+RUN mkdir -p /opt/godot \
+    && curl -fsSL "${GODOT_URL}" -o /tmp/godot.zip \
+    && unzip -q /tmp/godot.zip -d /opt/godot \
+    && chmod +x "/opt/godot/${GODOT_BIN_NAME}" \
+    && ln -sf "/opt/godot/${GODOT_BIN_NAME}" /usr/local/bin/godot \
+    && rm -f /tmp/godot.zip
+
+WORKDIR /workspace/delsys-unimore
 
 ENV DOTNET_ROOT=/usr/lib/dotnet
+ENV DELSYS_APP_ROOT=/workspace/delsys-unimore
+ENV ROS_WS=/workspace/delsys-unimore/ros2_ws
+ENV GODOT_BIN=/usr/local/bin/godot
+ENV GODOT_PROJECT_DIR=/workspace/delsys-unimore/drone-game
+ENV PUBLIC_IMAGES_DIR=/workspace/delsys-unimore/public/images
 
-CMD ["bash", "-c", "source /opt/ros/humble/setup.bash && cd /root/delsys-unimore/ros2_ws && colcon build --symlink-install && source install/setup.bash && cd /root/delsys-unimore && python3 drone_launcher.py"]
+ENTRYPOINT ["bash", "-lc", "source /opt/ros/humble/setup.bash && if [ -f \"$ROS_WS/install/setup.bash\" ]; then source \"$ROS_WS/install/setup.bash\"; fi && cd \"$DELSYS_APP_ROOT\" && exec \"$@\"", "bash"]
+CMD ["bash"]

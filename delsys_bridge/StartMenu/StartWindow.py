@@ -1,4 +1,5 @@
 import sys
+import os
 from PySide6.QtCore import *
 from PySide6.QtGui import *
 from PySide6.QtWidgets import *
@@ -14,7 +15,12 @@ class StartWindow(QWidget):
         self.setWindowTitle("Start Menu")
 
         imageBox = QVBoxLayout()
-        self.im = QPixmap("./Images/delsys.png")
+        app_root = os.environ.get(
+            "DELSYS_APP_ROOT",
+            os.path.abspath(os.path.join(os.path.dirname(__file__), os.pardir, os.pardir))
+        )
+        public_images_dir = os.environ.get("PUBLIC_IMAGES_DIR", os.path.join(app_root, "public", "images"))
+        self.im = QPixmap(os.path.join(public_images_dir, "delsys.png"))
         self.label = QLabel()
         self.label.setPixmap(self.im)
         self.label.setAlignment(Qt.AlignCenter)
@@ -66,7 +72,7 @@ class StartWindow(QWidget):
 
         except Exception as e:
             if "product not licensed." in str(e):
-                self.error.setText("Error: Key/License Not Validated\nClose the program and paste your key/license into TrignoBase.py file\nContact support@delsys.com if you have not received your APi key/license")
+                self.error.setText("Error: Key/License Not Validated\nSet DELSYS_API_KEY and DELSYS_API_LICENSE in your .env file\nContact support@delsys.com if you have not received your API key/license")
             elif "no RF subsystem found" in str(e):
                 self.error.setText("Error: Trigno system not found\nPlease make sure your base station or lite dongle is plugged in via USB\nVisit our website to request a quote or contact support@delsys.com")
             else:

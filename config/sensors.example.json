@@ -1,0 +1,14 @@
+{
+  "sensors": [
+    {
+      "guid_prefix": "replace-with-imu-sensor-guid-prefix",
+      "sensor_id": 1,
+      "role": "IMU"
+    },
+    {
+      "guid_prefix": "replace-with-emg-sensor-guid-prefix",
+      "sensor_id": 2,
+      "role": "EMG"
+    }
+  ]
+}

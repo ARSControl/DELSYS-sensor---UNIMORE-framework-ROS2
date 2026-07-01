@@ -11,7 +11,7 @@ from PyQt5.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QPushButton, QLabel, QProgressBar, QFrame, QGridLayout, QMessageBox, QSizePolicy
 )
-from PyQt5.QtCore import Qt, QTimer, pyqtSignal, QPoint, QProcess
+from PyQt5.QtCore import Qt, QTimer, pyqtSignal, QPoint, QProcess, QEvent
 from PyQt5.QtGui import QPainter, QPolygon, QColor, QWindow, QGuiApplication, QFont, QPixmap
 
 import rclpy
@@ -25,21 +25,22 @@ import re
 # ─────────────────────────────────────────────
 # PORTS, PATHS AND IMAGES CONFIG
 # ─────────────────────────────────────────────
-HOME          = os.path.expanduser("~")
-DELSYS_DIR    = os.path.join(HOME, "delsys-unimore")
-ROS_WS        = os.path.join(DELSYS_DIR, "ros2_ws")
+SCRIPT_DIR    = os.path.dirname(os.path.abspath(__file__))
+DELSYS_DIR    = os.environ.get("DELSYS_APP_ROOT", SCRIPT_DIR)
+ROS_WS        = os.environ.get("ROS_WS", os.path.join(DELSYS_DIR, "ros2_ws"))
 BRIDGE_DIR    = os.path.join(DELSYS_DIR, "delsys_bridge")
 ROS_SETUP     = "/opt/ros/humble/setup.bash"
 WS_SETUP      = os.path.join(ROS_WS, "install/setup.bash")
 
-GODOT_BIN     = os.path.join(BRIDGE_DIR, "Godot_v4.3-stable_linux.x86_64")
-GODOT_PROJECT_DIR = os.path.join(DELSYS_DIR, "drone-game")
+GODOT_BIN     = os.environ.get("GODOT_BIN", "/usr/local/bin/godot")
+GODOT_PROJECT_DIR = os.environ.get("GODOT_PROJECT_DIR", os.path.join(DELSYS_DIR, "drone-game"))
+PUBLIC_IMAGES_DIR = os.environ.get("PUBLIC_IMAGES_DIR", os.path.join(DELSYS_DIR, "public", "images"))
 
-LOGO_EMG_PATH = "delsys_symbol.png"
-LOGO_ARS_PATH = "arscontrol_symbol.png"
+LOGO_EMG_PATH = os.path.join(PUBLIC_IMAGES_DIR, "delsys_symbol.png")
+LOGO_ARS_PATH = os.path.join(PUBLIC_IMAGES_DIR, "arscontrol_symbol.png")
 
-BOTTOM_LOGO_DELSYS = "DELSYS.png"
-BOTTOM_LOGO_ARS    = "arscontrol.jpeg"
+BOTTOM_LOGO_DELSYS = os.path.join(PUBLIC_IMAGES_DIR, "DELSYS.png")
+BOTTOM_LOGO_ARS    = os.path.join(PUBLIC_IMAGES_DIR, "arscontrol.jpeg")
 
 # Configuration constants for calibration sequences (seconds)
 CALIB_DURATION_IMU = 3.0
@@ -238,7 +239,8 @@ class EMGNativeCanvas(QWidget):
     """
     def __init__(self):
         super().__init__()
-        self.setFixedSize(330, 36)
+        self.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+        self.update_scale(1.0)
         self.value = 0.0
         self.calibrated = False
 
@@ -273,6 +275,9 @@ class EMGNativeCanvas(QWidget):
         p.setPen(QColor(RED_C))
         boost_x = int(self.width() * BOOST_THRESH)
         p.drawLine(boost_x, 0, boost_x, self.height())
+
+    def update_scale(self, scale):
+        self.setFixedSize(max(190, int(330 * scale)), max(22, int(36 * scale)))
         
 class IMUVisualizer(QWidget):
     """
@@ -281,7 +286,8 @@ class IMUVisualizer(QWidget):
     """
     def __init__(self):
         super().__init__()
-        self.setFixedSize(360, 180) 
+        self.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+        self.update_scale(1.0)
         self.pitch = 0.0; self.roll = 0.0; self.th = 0.1 # Activation tilt deadband boundary
 
     def update_angles(self, pitch, roll):
@@ -291,12 +297,21 @@ class IMUVisualizer(QWidget):
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
         p.fillRect(self.rect(), QColor(PANEL_BG))
 
-        w, h = self.width(), self.height()
-        cx, cy = w // 2, h // 2
+        box_side = min(self.width(), self.height())
+        margin = max(8, int(box_side * 0.08))
+        side = max(1, box_side - margin * 2)
+        x0 = (self.width() - side) // 2
+        y0 = (self.height() - side) // 2
 
+        def pt(x_ratio, y_ratio):
+            return QPoint(
+                x0 + int(round(side * x_ratio)),
+                y0 + int(round(side * y_ratio))
+            )
+        
         # Evaluate target illumination states checking orientation angles against constraints
-        up_c    = QColor(ARROW_ON) if self.pitch < -self.th else QColor(ARROW_OFF)
-        down_c  = QColor(ARROW_ON) if self.pitch > self.th else QColor(ARROW_OFF)
+        up_c    = QColor(ARROW_ON) if self.pitch > self.th else QColor(ARROW_OFF)
+        down_c  = QColor(ARROW_ON) if self.pitch < -self.th else QColor(ARROW_OFF)
         right_c = QColor(ARROW_ON) if self.roll > self.th else QColor(ARROW_OFF)
         left_c  = QColor(ARROW_ON) if self.roll < -self.th else QColor(ARROW_OFF)
         
@@ -304,16 +319,23 @@ class IMUVisualizer(QWidget):
         
         # UP Arrow
         p.setBrush(up_c)
-        p.drawPolygon(QPolygon([QPoint(cx - 20, cy + 50 + 35), QPoint(cx - 30 - 20, cy + 50), QPoint(cx + 30 - 20, cy + 50)]))
+        p.drawPolygon(QPolygon([pt(0.50, 0.16), pt(0.42, 0.31), pt(0.58, 0.31)]))
         # DOWN Arrow
         p.setBrush(down_c)
-        p.drawPolygon(QPolygon([QPoint(cx - 20, cy - 50 - 35), QPoint(cx - 30 - 20, cy - 50), QPoint(cx + 30 - 20, cy - 50)]))
+        p.drawPolygon(QPolygon([pt(0.50, 0.84), pt(0.42, 0.69), pt(0.58, 0.69)]))
         # LEFT Arrow
         p.setBrush(left_c)
-        p.drawPolygon(QPolygon([QPoint(cx - 50 - 20 - 35, cy), QPoint(cx - 50 - 20, cy + 30), QPoint(cx - 50 - 20, cy - 30)]))
+        p.drawPolygon(QPolygon([pt(0.16, 0.50), pt(0.31, 0.42), pt(0.31, 0.58)]))
         # RIGHT Arrow
         p.setBrush(right_c)
-        p.drawPolygon(QPolygon([QPoint(cx + 50 - 20 + 35, cy), QPoint(cx + 50 - 20, cy + 30), QPoint(cx + 50 - 20, cy - 30)]))
+        p.drawPolygon(QPolygon([pt(0.84, 0.50), pt(0.69, 0.42), pt(0.69, 0.58)]))
+
+    def update_scale(self, scale):
+        side = max(96, int(220 * scale))
+        if self.parentWidget():
+            side = min(side, max(96, self.parentWidget().width() - 36))
+            side = min(side, max(96, int(self.parentWidget().height() * 0.32)))
+        self.setFixedSize(side, side)
 
 # ─────────────────────────────────────────────
 # ROS2 INTEGRATED NODE
@@ -496,7 +518,7 @@ class ProcessManager:
             subprocess.call("pkill -9 -f drone_controller_node 2>/dev/null", shell=True)
             subprocess.call("pkill -9 -f rosbridge_websocket 2>/dev/null", shell=True)
             subprocess.call("sudo pkill -9 -f delsys_connector_socket_ros.py 2>/dev/null", shell=True)
-            subprocess.call("pkill -9 -f Godot_v4.3 2>/dev/null", shell=True)
+            subprocess.call("pkill -9 -f godot 2>/dev/null", shell=True)
         except Exception: pass
         time.sleep(0.2)
 
@@ -518,7 +540,7 @@ class MainWindow(QMainWindow):
         os.environ["QT_QPA_PLATFORM"] = "xcb" # Assures stable Linux display coordination
         super().__init__()
         self.setWindowTitle("DELSYS SENSOR IN ROS2 FRAMEWORK BY UNIMORE - DRONE CONTROL DEMO")
-        self.setMinimumSize(1340, 760) 
+        self.setMinimumSize(900, 520) 
         
         # Runtime internal tracking metrics
         self._recording = False
@@ -531,11 +553,15 @@ class MainWindow(QMainWindow):
         self._game_start_time = None
         self._step_event = threading.Event()
         self._godot_process = None
+        self._godot_started_at = None
+        self._godot_hidden_for_minimize = False
+        self._ui_scale = 1.0
 
         self._pm = ProcessManager(ready_cb=self._on_process_ready)
 
         self.setStyleSheet(get_stylesheet(1.0))
         self._build_ui() 
+        self._apply_ui_scale(1.0)
 
         # Establish thread-safe internal signal connections
         self.sig_step.connect(self._handle_step_update)
@@ -557,6 +583,7 @@ class MainWindow(QMainWindow):
         self._dock_timer.timeout.connect(self._sync_godot_window)
         self._dock_timer.start(30)
         self._last_geom = None
+        self._godot_resize_until = 0.0
 
         # Asynchronously spin up the background ROS2 worker thread
         threading.Thread(target=self._ros2_spin_worker, daemon=True).start()
@@ -579,7 +606,7 @@ class MainWindow(QMainWindow):
         except: pass
         return None
 
-    def _move_resize_godot(self):
+    def _move_resize_godot(self, force=False):
         """
         Tracks the global layout position coordinates of the master host widget, 
         forcing the X11 system engine to move the standalone Godot app directly into those bounds.
@@ -587,54 +614,184 @@ class MainWindow(QMainWindow):
         if not self._godot_wid: return
         top_left = self.godot_host.mapToGlobal(self.godot_host.rect().topLeft())
         x, y = top_left.x(), top_left.y()
-        w, h = self.godot_host.width(), self.godot_host.height()
+        w, h = max(320, self.godot_host.width()), max(240, self.godot_host.height())
         geom = (x, y, w, h)
-        if geom == self._last_geom: return
+        if not force and geom == self._last_geom: return
+
+        # Clear states that can make the window manager ignore geometry changes.
+        subprocess.call(["wmctrl", "-i", "-r", self._godot_wid, "-b", "remove,fullscreen,maximized_vert,maximized_horz"],
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.call(["wmctrl", "-i", "-r", self._godot_wid, "-e", f"0,{x},{y},{w},{h}"],
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.call(["xdotool", "windowmove", self._godot_wid, str(x), str(y)],
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.call(["xdotool", "windowsize", self._godot_wid, str(w), str(h)],
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self._last_geom = geom
-        # Issue system control command resizing the external canvas window frame
-        subprocess.call(f"wmctrl -i -r {self._godot_wid} -e 0,{x},{y},{w},{h}", shell=True, stderr=subprocess.DEVNULL)
+
+    def _hide_godot_window(self):
+        if not self._godot_wid or self._godot_hidden_for_minimize:
+            return
+        subprocess.call(["wmctrl", "-i", "-r", self._godot_wid, "-b", "remove,above"],
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.call(["xdotool", "windowunmap", self._godot_wid],
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self._godot_hidden_for_minimize = True
+
+    def _show_godot_window(self):
+        if not self._godot_wid:
+            return
+        if self._godot_hidden_for_minimize:
+            subprocess.call(["xdotool", "windowmap", self._godot_wid],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            self._godot_hidden_for_minimize = False
+        self._raise_godot()
+        self._last_geom = None
+        self._godot_resize_until = time.time() + 1.5
+        self._move_resize_godot(force=True)
+
+    def _active_x11_window(self):
+        try:
+            return subprocess.check_output(["xdotool", "getactivewindow"], text=True, timeout=0.2).strip()
+        except Exception:
+            return None
+
+    def _godot_window_decimal_id(self):
+        try:
+            return str(int(self._godot_wid, 16)) if self._godot_wid else None
+        except Exception:
+            return None
+
+    def _godot_or_launcher_active(self):
+        if self.isActiveWindow() and not self.isMinimized():
+            return True
+        return self._active_x11_window() == self._godot_window_decimal_id()
+
+    def _hide_godot_if_focus_left_app(self):
+        if self.isMinimized() or self._godot_or_launcher_active():
+            return
+        self._hide_godot_window()
 
     def _raise_godot(self):
-        """Brings the Godot simulation app directly to the top layer of the display stacking order."""
+        """Keeps Godot above this launcher while the app pair is active."""
         if self._godot_wid:
-            subprocess.call(f"wmctrl -i -r {self._godot_wid} -b add,above", shell=True, stderr=subprocess.DEVNULL)
-            subprocess.call(f"xdotool windowraise {self._godot_wid}", shell=True, stderr=subprocess.DEVNULL)
+            if self._godot_or_launcher_active():
+                subprocess.call(["wmctrl", "-i", "-r", self._godot_wid, "-b", "add,above"],
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                subprocess.call(["xdotool", "windowraise", self._godot_wid],
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def _set_scaled_pixmap(self, label, path, max_w=None, max_h=None):
+        if not os.path.exists(path):
+            label.clear()
+            return
+
+        rect = label.contentsRect()
+        w = max_w or rect.width() or label.width()
+        h = max_h or rect.height() or label.height()
+        w, h = max(1, int(w)), max(1, int(h))
+        pix = QPixmap(path)
+        if pix.isNull():
+            label.clear()
+            return
+        label.setPixmap(pix.scaled(w, h, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+
+    def _apply_ui_scale(self, scale):
+        self._ui_scale = scale
+        self.setStyleSheet(get_stylesheet(scale))
+
+        margin = max(6, int(12 * scale))
+        spacing = max(5, int(12 * scale))
+        self.base_layout.setContentsMargins(margin, margin, margin, margin)
+        self.base_layout.setSpacing(spacing)
+        self.left_side_layout.setSpacing(spacing)
+        self.cols_sub_layout.setSpacing(spacing)
+        self.v_right.setSpacing(spacing)
+        self.l_hdr.setContentsMargins(max(8, int(16 * scale)), max(4, int(8 * scale)),
+                                      max(8, int(16 * scale)), max(4, int(8 * scale)))
+        self.l_bottom_imgs.setContentsMargins(margin, max(4, int(8 * scale)), margin, max(4, int(8 * scale)))
+        self.l_bottom_imgs.setSpacing(max(10, int(20 * scale)))
+
+        col_w = max(230, int(340 * scale))
+        self.col_left.setFixedWidth(col_w)
+        self.col_center.setFixedWidth(col_w)
+        header_h = max(54, int(75 * scale))
+        self.f_header_extended.setFixedSize(col_w * 2 + spacing, header_h)
+
+        for bar in self.findChildren(QProgressBar):
+            bar.setFixedHeight(max(4, int(6 * scale)))
+
+        top_logo_h = max(30, header_h - (self.l_hdr.contentsMargins().top() + self.l_hdr.contentsMargins().bottom()))
+        self.lbl_logo_emg.setFixedSize(top_logo_h, top_logo_h)
+        self.lbl_logo_ars.setFixedSize(max(50, int(80 * scale)), top_logo_h)
+        self._set_scaled_pixmap(self.lbl_logo_emg, LOGO_EMG_PATH, top_logo_h, top_logo_h)
+        self._set_scaled_pixmap(self.lbl_logo_ars, LOGO_ARS_PATH, self.lbl_logo_ars.width(), top_logo_h)
+
+        title_scale_size = max(9, int(14 * scale))
+        self.lbl_brand1.setStyleSheet(f"color: {ACCENT}; font-size: {title_scale_size}px; font-weight: bold; letter-spacing: 1px;")
+
+        for widget in self.centralWidget().findChildren(QLabel):
+            if widget == self.lbl_brand1:
+                continue
+            base_sz = widget.property("base_size")
+            if base_sz is not None:
+                new_sz = max(6, int(base_sz * scale))
+                widget.setProperty("current_size", new_sz)
+                curr_style = widget.styleSheet()
+                color_part = curr_style.split("font-size")[0].strip() if "font-size" in curr_style else curr_style
+                is_bold = "bold" in curr_style
+                w_weight = "bold" if is_bold else "normal"
+                widget.setStyleSheet(f"{color_part} font-size: {new_sz}px; font-weight: {w_weight};")
+
+        for dot in self._dots.values():
+            dot.update_scale(scale)
+        self._imu_bar.update_scale(scale)
+        self._emg_bar.update_scale(scale)
+        self.emg_canvas.update_scale(scale)
+        self.imu_visualizer.update_scale(scale)
+        QTimer.singleShot(0, self._update_bottom_logos)
+
+    def _update_bottom_logos(self):
+        margin = max(6, int(12 * self._ui_scale))
+        h = max(32, self.f_bottom_logos.height() - margin * 2)
+        self._set_scaled_pixmap(self.lbl_bottom_delsys, BOTTOM_LOGO_DELSYS,
+                                max(1, self.lbl_bottom_delsys.width() - margin), h)
+        self._set_scaled_pixmap(self.lbl_bottom_ars, BOTTOM_LOGO_ARS,
+                                max(1, self.lbl_bottom_ars.width() - margin), h)
             
     def _build_ui(self):
         """Assembles structural panels, asset nodes, and buttons into the dashboard UI layout."""
         root = QWidget(); root.setObjectName("root"); self.setCentralWidget(root)
-        base_layout = QHBoxLayout(root); base_layout.setContentsMargins(12, 12, 12, 12); base_layout.setSpacing(12)
-        left_side_layout = QVBoxLayout(); left_side_layout.setSpacing(12)
+        self.base_layout = QHBoxLayout(root); self.base_layout.setContentsMargins(12, 12, 12, 12); self.base_layout.setSpacing(12)
+        self.left_side_layout = QVBoxLayout(); self.left_side_layout.setSpacing(12)
         
         # Build Upper Brand Banner Panel Section
         self.f_header_extended = card()
         self.f_header_extended.setFixedSize(340 + 360 + 12, 75) 
-        l_hdr = QHBoxLayout(self.f_header_extended); l_hdr.setContentsMargins(16, 8, 16, 8)
+        self.l_hdr = QHBoxLayout(self.f_header_extended); self.l_hdr.setContentsMargins(16, 8, 16, 8)
         
         self.lbl_logo_emg = QLabel()
-        if os.path.exists(LOGO_EMG_PATH):
-            pix_emg = QPixmap(LOGO_EMG_PATH).scaled(42, 42, Qt.KeepAspectRatio, Qt.SmoothTransformation)
-            self.lbl_logo_emg.setPixmap(pix_emg)
-        l_hdr.addWidget(self.lbl_logo_emg)
-        l_hdr.addSpacing(12)
+        self.lbl_logo_emg.setAlignment(Qt.AlignCenter)
+        self.lbl_logo_emg.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+        self.l_hdr.addWidget(self.lbl_logo_emg)
+        self.l_hdr.addSpacing(12)
         
         v_txt = QVBoxLayout()
         self.lbl_brand1 = lbl("DELSYS SENSORS - ROS2 FRAMEWORK UNIMORE", ACCENT, 14, bold=True, spacing=1)
         self.lbl_brand1.setAlignment(Qt.AlignCenter)
         v_txt.addWidget(self.lbl_brand1)
-        l_hdr.addLayout(v_txt)
-        l_hdr.addSpacing(12)
+        self.l_hdr.addLayout(v_txt)
+        self.l_hdr.addSpacing(12)
         
         self.lbl_logo_ars = QLabel()
-        if os.path.exists(LOGO_ARS_PATH):
-            pix_ars = QPixmap(LOGO_ARS_PATH).scaled(80, 42, Qt.KeepAspectRatio, Qt.SmoothTransformation)
-            self.lbl_logo_ars.setPixmap(pix_ars)
-        l_hdr.addWidget(self.lbl_logo_ars)
+        self.lbl_logo_ars.setAlignment(Qt.AlignCenter)
+        self.lbl_logo_ars.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+        self.l_hdr.addWidget(self.lbl_logo_ars)
         
-        left_side_layout.addWidget(self.f_header_extended)
+        self.left_side_layout.addWidget(self.f_header_extended)
         
         # Combine Left Parameter Panels and HUD Side-by-Side
-        cols_sub_layout = QHBoxLayout(); cols_sub_layout.setSpacing(12)
+        self.cols_sub_layout = QHBoxLayout(); self.cols_sub_layout.setSpacing(12)
         self.col_left = self._build_col_left()
         self.col_center = self._build_col_center()
         
@@ -643,34 +800,38 @@ class MainWindow(QMainWindow):
         self.col_center.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Expanding)
         self.col_center.setFixedWidth(340)
 
-        cols_sub_layout.addWidget(self.col_left)
-        cols_sub_layout.addWidget(self.col_center)
-        left_side_layout.addLayout(cols_sub_layout)
+        self.cols_sub_layout.addWidget(self.col_left)
+        self.cols_sub_layout.addWidget(self.col_center)
+        self.left_side_layout.addLayout(self.cols_sub_layout)
         
         # Build Right Side Area dedicated to housing the Godot simulation engine view
         self.right_side_container = QWidget()
-        v_right = QVBoxLayout(self.right_side_container); v_right.setContentsMargins(0, 0, 0, 0); v_right.setSpacing(12)
+        self.v_right = QVBoxLayout(self.right_side_container); self.v_right.setContentsMargins(0, 0, 0, 0); self.v_right.setSpacing(12)
         
         # The targeted bounding viewport container where the Godot window frame snaps into place
         self.godot_host = QWidget()
         self.godot_host.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
-        v_right.addWidget(self.godot_host, stretch=4)
+        self.v_right.addWidget(self.godot_host, stretch=4)
         
         self.f_bottom_logos = card()
         self.f_bottom_logos.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
-        l_bottom_imgs = QHBoxLayout(self.f_bottom_logos); l_bottom_imgs.setContentsMargins(12, 8, 12, 8); l_bottom_imgs.setSpacing(20)
+        self.l_bottom_imgs = QHBoxLayout(self.f_bottom_logos); self.l_bottom_imgs.setContentsMargins(12, 8, 12, 8); self.l_bottom_imgs.setSpacing(20)
         
         self.lbl_bottom_delsys = QLabel()
         self.lbl_bottom_delsys.setAlignment(Qt.AlignCenter)
+        self.lbl_bottom_delsys.setMinimumSize(0, 0)
+        self.lbl_bottom_delsys.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Ignored)
         self.lbl_bottom_ars = QLabel()
         self.lbl_bottom_ars.setAlignment(Qt.AlignCenter)
+        self.lbl_bottom_ars.setMinimumSize(0, 0)
+        self.lbl_bottom_ars.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Ignored)
         
-        l_bottom_imgs.addWidget(self.lbl_bottom_delsys, stretch=1)
-        l_bottom_imgs.addWidget(self.lbl_bottom_ars, stretch=1)
-        v_right.addWidget(self.f_bottom_logos, stretch=1) 
+        self.l_bottom_imgs.addWidget(self.lbl_bottom_delsys, stretch=1)
+        self.l_bottom_imgs.addWidget(self.lbl_bottom_ars, stretch=1)
+        self.v_right.addWidget(self.f_bottom_logos, stretch=1) 
         
-        base_layout.addLayout(left_side_layout, stretch=0)
-        base_layout.addWidget(self.right_side_container, stretch=1)
+        self.base_layout.addLayout(self.left_side_layout, stretch=0)
+        self.base_layout.addWidget(self.right_side_container, stretch=1)
 
     def _build_col_left(self):
         """Assembles the deployment sequencer tracking column, calibration handles, and primary buttons."""
@@ -682,7 +843,7 @@ class MainWindow(QMainWindow):
         l_sys.addWidget(self.lbl_title_sys); l_sys.addWidget(sep())
         
         self._dots = {}
-        services = [("build", "colcon build"), ("rosbridge", "rosbridge server"),
+        services = [("build", "ros workspace"), ("rosbridge", "rosbridge server"),
                     ("emg", "emg_processing_node"), ("imu", "imu_processing_node"),
                     ("controller", "drone_controller"), ("bridge", "delsys_bridge (sudo)"),
                     ("godot", "godot engine")]
@@ -898,9 +1059,8 @@ class MainWindow(QMainWindow):
         it performs a full restart by clean-forking the process tree.
         """
         if self._system_ready:
-            setup_ws = os.path.join(os.path.expanduser("~"), "delsys_demo/ros2_ws/install/setup.bash")
             script_path = os.path.abspath(sys.argv[0])
-            cmd = f"source /opt/ros/humble/setup.bash && source {setup_ws} && {sys.executable} {script_path}"
+            cmd = f"source {ROS_SETUP} && source {WS_SETUP} && {sys.executable} {script_path}"
             if self._godot_process:
                 self._godot_process.kill()
                 self._godot_process = None
@@ -931,6 +1091,8 @@ class MainWindow(QMainWindow):
         self._current_score = 0
         self._godot_wid = None
         self._last_geom = None
+        self._godot_resize_until = 0.0
+        self._godot_hidden_for_minimize = False
 
         self.hud_score.setText("0")
         self.hud_score.setStyleSheet(f"color: {WHITE}; font-size: 36px; font-weight: bold;") 
@@ -951,6 +1113,7 @@ class MainWindow(QMainWindow):
 
     def _kill_system_procs(self):
         if self._godot_process: self._godot_process.kill(); self._godot_process = None
+        self._godot_hidden_for_minimize = False
         self._pm.stop_all()
         time.sleep(0.3)
 
@@ -959,11 +1122,19 @@ class MainWindow(QMainWindow):
         Runs continuously in the background to handle the X11 embedding logic.
         Snaps the external Godot simulation window into the designated PyQt container layout.
         """
+        if self._godot_hidden_for_minimize:
+            return
         if not self._godot_wid:
             self._godot_wid = self._find_godot_window()
-            if self._godot_wid: self._raise_godot()
+            if self._godot_wid:
+                self._raise_godot()
+                self._godot_resize_until = time.time() + 3.0
+                self._move_resize_godot(force=True)
             return
-        self._move_resize_godot()
+        if not self._godot_or_launcher_active():
+            self._hide_godot_window()
+            return
+        self._move_resize_godot(force=time.time() < self._godot_resize_until)
         
     def _launch_sequence(self):
         """
@@ -973,12 +1144,12 @@ class MainWindow(QMainWindow):
         ros = f"source {ROS_SETUP} && source {WS_SETUP}"
         self._pm.stop_all(); time.sleep(0.4)
 
-        # Step 1: Recompile the workspace and build custom ROS2 messages
-        self.sig_step.emit(0, "build", "pending", "building...", "colcon build...")
-        proc = self._pm.start("build", f"cd {ROS_WS} && source {ROS_SETUP} && rm -rf {ROS_WS}/build/delsys_interfaces && colcon build --symlink-install --event-handlers console_cohesion+ status+ 2>&1")
-        proc.wait()
-        if proc.returncode != 0: self.sig_step.emit(1, "build", "error", "FAIL", "Build failed"); return
-        self.sig_step.emit(1, "build", "ok", "colcon build ✓", "✓ colcon build complete")
+        # Step 1: Verify the workspace was built by make ros-build
+        self.sig_step.emit(0, "build", "pending", "checking...", "checking ROS workspace...")
+        if not os.path.exists(WS_SETUP):
+            self.sig_step.emit(1, "build", "error", "missing", "ROS workspace missing. Run: make ros-build")
+            return
+        self.sig_step.emit(1, "build", "ok", "workspace ready", "ROS workspace ready")
         
         # Step 2: Spin up the ROSBridge WebSocket Server for browser/engine integration
         self.sig_step.emit(1, "rosbridge", "pending", "running...", "ROSBridge...")
@@ -1016,59 +1187,56 @@ class MainWindow(QMainWindow):
 
     def moveEvent(self, event): 
         super().moveEvent(event)
-        self._move_resize_godot()
+        self._move_resize_godot(force=True)
     
     def resizeEvent(self, event):
         """Handles on-the-fly component rescaling to maintain readable text across different layout proportions."""
         super().resizeEvent(event)
-        self._move_resize_godot()
-        
-        scale = event.size().height() / 760.0
-        if scale < 0.7: scale = 0.7 
-        
-        self.setStyleSheet(get_stylesheet(scale))
-        
-        title_scale_size = max(10, int(14 * scale))
-        self.lbl_brand1.setStyleSheet(f"color: {ACCENT}; font-size: {title_scale_size}px; font-weight: bold; letter-spacing: 1px;")
-        
-        target_widgets = self.col_left.findChildren(QLabel) + self.col_center.findChildren(QLabel)
-        for widget in target_widgets:
-            if widget == self.lbl_brand1: continue 
-            base_sz = widget.property("base_size")
-            if base_sz is not None:
-                new_sz = max(6, int(base_sz * scale))
-                widget.setProperty("current_size", new_sz)
-                
-                curr_style = widget.styleSheet()
-                if "color" in curr_style:
-                    color_part = curr_style.split("font-size")[0].strip()
-                    is_bold = "bold" in curr_style
-                    w_weight = "bold" if is_bold else "normal"
-                    widget.setStyleSheet(f"{color_part} font-size: {new_sz}px; font-weight: {w_weight};")
-                else:
-                    widget.setStyleSheet(f"font-size: {new_sz}px;")
+        scale = max(0.62, min(event.size().width() / 1340.0, event.size().height() / 760.0))
+        self._apply_ui_scale(scale)
                     
-        # Dynamically scale branding logo graphics in the bottom panel bounds
-        avail_width = max(100, self.godot_host.width() // 2 - 20)
-        avail_height = max(40, self.f_bottom_logos.height() - 16)
-        
-        if os.path.exists(BOTTOM_LOGO_DELSYS):
-            pix_delsys = QPixmap(BOTTOM_LOGO_DELSYS).scaled(avail_width, avail_height, Qt.KeepAspectRatio, Qt.SmoothTransformation)
-            self.lbl_bottom_delsys.setPixmap(pix_delsys)
-            
-        if os.path.exists(BOTTOM_LOGO_ARS):
-            pix_ars = QPixmap(BOTTOM_LOGO_ARS).scaled(avail_width, avail_height, Qt.KeepAspectRatio, Qt.SmoothTransformation)
-            self.lbl_bottom_ars.setPixmap(pix_ars)
+        self._update_bottom_logos()
 
-        for dot in self._dots.values(): dot.update_scale(scale)
-        self._imu_bar.update_scale(scale)
-        self._emg_bar.update_scale(scale)
+        QTimer.singleShot(0, lambda: self._move_resize_godot(force=True))
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.WindowStateChange:
+            if self.windowState() & Qt.WindowMinimized:
+                self._hide_godot_window()
+            else:
+                QTimer.singleShot(0, self._show_godot_window)
+        elif event.type() == QEvent.ActivationChange:
+            if self.isActiveWindow() and not self.isMinimized():
+                QTimer.singleShot(0, self._show_godot_window)
+            else:
+                QTimer.singleShot(80, self._hide_godot_if_focus_left_app)
 
     def _on_system_ready(self):
         """Triggers immediately once the launch sequence finishes to spin up and embed the simulation app."""
         self._godot_process = QProcess(self)
         self._godot_process.setProcessChannelMode(QProcess.MergedChannels)
-        self._godot_process.start(GODOT_BIN, ["--path", GODOT_PROJECT_DIR, "--windowed", "--borderless", "--title", "drone-game", "--no-vsync"])
+        self._godot_process.readyReadStandardOutput.connect(self._read_godot_output)
+        self._godot_process.errorOccurred.connect(self._on_godot_error)
+        self._godot_process.finished.connect(self._on_godot_finished)
+
+        godot_width = max(320, self.godot_host.width())
+        godot_height = max(240, self.godot_host.height())
+        godot_args = [
+            "--path", GODOT_PROJECT_DIR,
+            "--display-driver", "x11",
+            "--rendering-driver", "opengl3",
+            "--windowed",
+            "--disable-vsync",
+            "--resolution", f"{godot_width}x{godot_height}",
+        ]
+        self._godot_process.start(GODOT_BIN, godot_args)
+
+        if not self._godot_process.waitForStarted(3000):
+            self._mark_godot_error("failed to start")
+            return
+
+        self._godot_started_at = time.time()
        
         self._system_ready = True
 
@@ -1104,6 +1272,36 @@ class MainWindow(QMainWindow):
         self._build_lbl.setStyleSheet(f"color: {ACCENT}; font-size: {self._build_lbl.property('current_size') or 9}px;")
         self._rec_lbl.setText("Ecosystem ready. Calibrate sensors.")
         self._rec_lbl.setStyleSheet(f"color: {WHITE};")
+
+    def _read_godot_output(self):
+        """Mirrors Godot console output into the launcher terminal for startup diagnostics."""
+        if not self._godot_process:
+            return
+
+        data = bytes(self._godot_process.readAllStandardOutput()).decode("utf-8", errors="ignore")
+        for line in data.splitlines():
+            if line.strip():
+                print(f"[godot]        {line}", flush=True)
+
+    def _on_godot_error(self, error):
+        """Reports QProcess-level failures such as missing binaries or launch errors."""
+        detail = self._godot_process.errorString() if self._godot_process else str(error)
+        self._mark_godot_error(detail)
+
+    def _on_godot_finished(self, exit_code, exit_status):
+        """Flags early Godot exits so the UI cannot silently report a dead window as ready."""
+        if not self._godot_started_at:
+            return
+
+        runtime = time.time() - self._godot_started_at
+        if runtime < 3.0:
+            self._mark_godot_error(f"exited early ({exit_code})")
+
+    def _mark_godot_error(self, message: str):
+        self.sig_step.emit(7, "godot", "error", "godot error", f"Godot {message}")
+        self.btn_start.setEnabled(True)
+        self.btn_record.setEnabled(False)
+        self.btn_restart.setEnabled(False)
         
     def _calib_imu(self):
         self.btn_imu.setEnabled(False); self._imu_bar.reset(); self._imu_bar.start("IMU — Hold wrist steady")
@@ -1181,6 +1379,8 @@ class MainWindow(QMainWindow):
         self._build_lbl.setStyleSheet(f"color: {color}; font-size: {sz}px;")
         
         self._dots[key].set_state(status, dot_text)
+        if status == 'error':
+            self.btn_start.setEnabled(True)
 
     def closeEvent(self, e): 
         """Safely intercepts window close commands to gracefully terminate all child processes."""
@@ -1199,10 +1399,13 @@ if __name__ == '__main__':
     except ImportError:
         # If the environment is not sourced, execute a hot shell overlay to auto-source the workspace paths
         print("[LAUNCHER] Custom messages not found. Attempting auto-source of environment...")
-        setup_ws = os.path.join(os.path.expanduser("~"), "delsys_demo/ros2_ws/install/setup.bash")
+        if not os.path.exists(WS_SETUP):
+            print(f"[LAUNCHER] ROS workspace setup not found: {WS_SETUP}")
+            print("[LAUNCHER] Run 'make ros-build' before starting the application.")
+            sys.exit(1)
         python_executable = sys.executable
         script_path = os.path.abspath(__file__)
-        cmd = f"source /opt/ros/humble/setup.bash && source {setup_ws} && {python_executable} {script_path}"
+        cmd = f"source {ROS_SETUP} && source {WS_SETUP} && {python_executable} {script_path}"
         os.execl("/bin/bash", "bash", "-c", cmd) # Replaces the active process image instantly
 
     main()

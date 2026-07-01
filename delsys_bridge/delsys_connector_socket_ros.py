@@ -21,13 +21,15 @@ from AeroPy.DataManager import DataKernel
 # Local JSON file for persisting EMG Maximum Voluntary Contraction (MVC) calibration data
 MVC_FILE = 'mvc_config.json'
 
-# Mapping dictionary: links the unique hardware GUID of each Delsys sensor to a logical ID (Sticker number)
-COMPONENT_TO_SENSOR_ID = {
-    '00014c01-000e': 1,
-    '00014bb9-000e': 2,
-    '00014bac-000e': 3,
-    '00014bcd-000e': 4,
-}
+APP_ROOT = os.environ.get(
+    "DELSYS_APP_ROOT",
+    os.path.abspath(os.path.join(os.path.dirname(__file__), os.pardir))
+)
+SENSOR_CONFIG_PATH = os.environ.get(
+    "SENSOR_CONFIG_PATH",
+    os.path.join(APP_ROOT, "config", "sensors.json")
+)
+VALID_SENSOR_ROLES = {"EMG", "IMU"}
 
 class DelsysRosBridge:
     def __init__(self):
@@ -60,6 +62,7 @@ class DelsysRosBridge:
         # Data structures for logical channels -> sensors -> roles mapping
         self.guid_channel_map = {}
         self.sensor_role_map = {}
+        self.component_to_sensor_id, self.sensor_role_config = self._load_sensor_config()
         self.mvc_map = self._load_mvc() # Load historical MVC configurations if available
 
         # Network configuration to communicate with the local ROS 2 nodes and controller
@@ -104,15 +107,60 @@ class DelsysRosBridge:
     # Utility
     # ------------------------------------------------------------------
 
+    def _load_sensor_config(self):
+        """
+        Loads Delsys sensor GUID prefix -> logical sensor ID/role mappings.
+
+        The real file is intentionally untracked. Copy config/sensors.example.json
+        to config/sensors.json and replace the placeholder GUID prefixes.
+        """
+        try:
+            with open(SENSOR_CONFIG_PATH, 'r') as f:
+                raw = json.load(f)
+        except FileNotFoundError as exc:
+            raise RuntimeError(
+                f"Sensor config not found: {SENSOR_CONFIG_PATH}. "
+                "Copy config/sensors.example.json to config/sensors.json "
+                "and fill in your Delsys sensor GUID prefixes."
+            ) from exc
+        except json.JSONDecodeError as exc:
+            raise RuntimeError(f"Invalid sensor config JSON: {SENSOR_CONFIG_PATH}") from exc
+
+        sensors = raw.get("sensors", [])
+        if not isinstance(sensors, list) or not sensors:
+            raise RuntimeError(f"Sensor config must define a non-empty 'sensors' list: {SENSOR_CONFIG_PATH}")
+
+        component_to_sensor_id = {}
+        sensor_role_config = {}
+
+        for entry in sensors:
+            guid_prefix = self._norm(entry.get("guid_prefix", entry.get("guid", "")))
+            sensor_id = entry.get("sensor_id")
+            role = str(entry.get("role", "")).strip().upper()
+
+            if not guid_prefix:
+                raise RuntimeError("Each sensor config entry must define guid_prefix.")
+            if not isinstance(sensor_id, int):
+                raise RuntimeError(f"Sensor config entry for {guid_prefix} must define integer sensor_id.")
+            if role not in VALID_SENSOR_ROLES:
+                raise RuntimeError(
+                    f"Sensor {sensor_id} must define role as one of {sorted(VALID_SENSOR_ROLES)}."
+                )
+
+            component_to_sensor_id[guid_prefix] = sensor_id
+            sensor_role_config[sensor_id] = role
+
+        print(f"[INFO] Sensor config loaded from {SENSOR_CONFIG_PATH}")
+        return component_to_sensor_id, sensor_role_config
+
     @staticmethod
     def _norm(guid) -> str:
         """Normalizes GUID strings by stripping spaces/braces and converting to lowercase."""
         return str(guid).strip().lower().strip('{}')
 
-    @staticmethod
-    def _sensor_id_from_guid(guid_norm: str):
+    def _sensor_id_from_guid(self, guid_norm: str):
         """Identifies the logical sticker ID based on the hardware GUID prefix."""
-        for prefix, sid in COMPONENT_TO_SENSOR_ID.items():
+        for prefix, sid in self.component_to_sensor_id.items():
             if guid_norm.startswith(prefix):
                 return sid
         return None
@@ -145,8 +193,7 @@ class DelsysRosBridge:
                 print(f"[WARN] Sensore GUID={sensor_guid_norm[:24]} non in mappa — saltato")
                 continue
 
-            # Hardware role assignment logic: Even IDs = EMG muscle sensor, Odd IDs = IMU kinematic sensor
-            port_key = 'EMG' if sensor_id % 2 == 0 else 'IMU'
+            port_key = self.sensor_role_config[sensor_id]
             self.sensor_role_map[sensor_id] = port_key
             print(f"  Sticker {sensor_id} -> {port_key}")
 

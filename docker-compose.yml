@@ -3,17 +3,40 @@ services:
     build:
       context: .
       dockerfile: docker/Dockerfile
+      args:
+        GODOT_VERSION: "4.3"
+        GODOT_RELEASE: stable
+    image: delsys-unimore:latest
     container_name: delsys_demo
     network_mode: host
     privileged: true
+    working_dir: /workspace/delsys-unimore
+    command: ["python3", "drone_launcher.py"]
+    env_file:
+      - path: .env
+        required: false
     environment:
       - DISPLAY=${DISPLAY}
       - QT_X11_NO_MITSHM=1
       - ROS_DOMAIN_ID=0
       - RMW_IMPLEMENTATION=rmw_fastrtps_cpp
+      - DELSYS_APP_ROOT=/workspace/delsys-unimore
+      - ROS_WS=/workspace/delsys-unimore/ros2_ws
+      - GODOT_BIN=/usr/local/bin/godot
+      - GODOT_PROJECT_DIR=/workspace/delsys-unimore/drone-game
+      - PUBLIC_IMAGES_DIR=/workspace/delsys-unimore/public/images
+      - SENSOR_CONFIG_PATH=/workspace/delsys-unimore/config/sensors.json
     volumes:
-      - .:/root/delsys-unimore
+      - .:/workspace/delsys-unimore
+      - ros2_build:/workspace/delsys-unimore/ros2_ws/build
+      - ros2_install:/workspace/delsys-unimore/ros2_ws/install
+      - ros2_log:/workspace/delsys-unimore/ros2_ws/log
       - /tmp/.X11-unix:/tmp/.X11-unix:rw
       - /dev:/dev
     stdin_open: true
     tty: true
+
+volumes:
+  ros2_build:
+  ros2_install:
+  ros2_log:

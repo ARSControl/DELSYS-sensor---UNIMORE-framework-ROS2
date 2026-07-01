@@ -148,7 +148,8 @@ class IMUProcessingNode(Node):
                                 'IMU_CALIB instruction processed → Dispatched signal frame out on topic: /imu_calibration_trigger'
                             )
 
-                        # 3. IMU Metrics Frame Processing → Extract payload values and publish to target coordinate topic                        elif dtype in DTYPE_TO_TOPIC:
+                        # 3. IMU Metrics Frame Processing → Extract payload values and publish to target coordinate topic
+                        elif dtype in DTYPE_TO_TOPIC:
                             sensor_id = int(msg['SensorID'])
                             pub = self._get_publisher(sensor_id, dtype)
                             if pub is None:

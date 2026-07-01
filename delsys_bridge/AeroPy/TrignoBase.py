@@ -1,6 +1,8 @@
 """
-This class creates an instance of the Trigno base. Put your key and license here.
+This class creates an instance of the Trigno base.
+Credentials are loaded from DELSYS_API_KEY and DELSYS_API_LICENSE.
 """
+import os
 import threading
 import time
 from pythonnet import load
@@ -16,8 +18,18 @@ clr.AddReference("System.Collections")
 
 from Aero import AeroPy
 
-key = ""
-license = ""
+DELSYS_API_KEY = os.environ.get("DELSYS_API_KEY", "").strip()
+DELSYS_API_LICENSE = os.environ.get("DELSYS_API_LICENSE", "").strip()
+
+
+def _require_credentials():
+    if not DELSYS_API_KEY or not DELSYS_API_LICENSE:
+        raise RuntimeError(
+            "Delsys API credentials are missing. Copy .env.example to .env "
+            "and set DELSYS_API_KEY and DELSYS_API_LICENSE."
+        )
+    return DELSYS_API_KEY, DELSYS_API_LICENSE
+
 
 class TrignoBase():
     """
@@ -39,7 +51,8 @@ class TrignoBase():
 
     def Connect_Callback(self):
         """Callback to connect to the base"""
-        self.TrigBase.ValidateBase(key, license)
+        key, license_text = _require_credentials()
+        self.TrigBase.ValidateBase(key, license_text)
 
     def Pair_Callback(self):
         return self.TrigBase.PairSensor(self.pair_number)

@@ -11,6 +11,7 @@ import rclpy
 from rclpy.node import Node
 import asyncio
 import json
+import os
 
 # Import custom message types defined in the delsys_interfaces package
 from delsys_interfaces.msg import DelsysSensorData, DelsysSensorInfo
@@ -50,12 +51,7 @@ class ReadDataNode(Node):
             9004: 'gyro',  
         }
 
-        self.component_to_sensor_id = {
-            '00014c01-000e-0000-0000-000000000000': 1,
-            '00014bb9-000e-0000-0000-000000000000': 2,
-            '00014bac-000e-0000-0000-000000000000': 3,
-            '00014bcd-000e-0000-0000-000000000000': 4,
-        }
+        self.component_to_sensor_id = self.load_component_map()
         
         self.get_logger().info("Component ID map -> Fixed Component ID initialized.")
         self.guid_to_component_id = {}
@@ -91,6 +87,46 @@ class ReadDataNode(Node):
             rclpy.spin_once(self, timeout_sec=0.0)   
             await asyncio.sleep(0)
 
+    @staticmethod
+    def norm_guid(guid) -> str:
+        return str(guid).strip().lower().strip('{}')
+
+    def load_component_map(self):
+        app_root = os.environ.get(
+            "DELSYS_APP_ROOT",
+            os.path.abspath(os.path.join(os.path.dirname(__file__), os.pardir, os.pardir, os.pardir, os.pardir))
+        )
+        config_path = os.environ.get("SENSOR_CONFIG_PATH", os.path.join(app_root, "config", "sensors.json"))
+
+        try:
+            with open(config_path, "r") as f:
+                raw = json.load(f)
+        except FileNotFoundError:
+            self.get_logger().warn(
+                f"Sensor config not found at {config_path}; legacy component GUID mapping is empty."
+            )
+            return {}
+        except json.JSONDecodeError:
+            self.get_logger().warn(
+                f"Sensor config at {config_path} is invalid; legacy component GUID mapping is empty."
+            )
+            return {}
+
+        mapping = {}
+        for entry in raw.get("sensors", []):
+            guid_prefix = self.norm_guid(entry.get("guid_prefix", entry.get("guid", "")))
+            sensor_id = entry.get("sensor_id")
+            if guid_prefix and isinstance(sensor_id, int):
+                mapping[guid_prefix] = sensor_id
+        return mapping
+
+    def sensor_id_from_component(self, component_id):
+        component_norm = self.norm_guid(component_id)
+        for prefix, sensor_id in self.component_to_sensor_id.items():
+            if component_norm.startswith(prefix):
+                return sensor_id
+        return None
+
     def publish_info_data(self, port, msg):
         component_id = msg.get('Sensor') 
         guid = msg.get('GUID') 
@@ -98,7 +134,7 @@ class ReadDataNode(Node):
         if component_id and guid:
             if self.guid_to_component_id.get(guid) != component_id:
                 self.guid_to_component_id[guid] = component_id
-                sensor_id = self.component_to_sensor_id.get(component_id)
+                sensor_id = self.sensor_id_from_component(component_id)
                 if sensor_id is not None:
                     self.get_logger().info(f"[MAPPING] GUID {guid} mapped on Component {component_id} -> Sensor ID {sensor_id}")
                 else:
@@ -123,7 +159,7 @@ class ReadDataNode(Node):
         if component_id is None:
             return
             
-        sensor_id = self.component_to_sensor_id.get(component_id)
+        sensor_id = self.sensor_id_from_component(component_id)
         if sensor_id is None or not (1 <= sensor_id <= self.num_sensors):
             return
 

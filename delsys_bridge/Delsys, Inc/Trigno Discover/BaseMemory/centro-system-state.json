@@ -52,6 +52,58 @@
       "IsQuarantined": false,
       "SegmentNumber": 2,
       "IndexNumber": 1
+    },
+    {
+      "Version": 3,
+      "SensorId": 84908,
+      "SensorName": "Avanti Sensor",
+      "ChannelNames": [
+        "EMG RMS 1",
+        "IMP RMS 1",
+        "ACC X",
+        "ACC Y",
+        "ACC Z",
+        "GYRO X",
+        "GYRO Y",
+        "GYRO Z"
+      ],
+      "IsSelected": true,
+      "StickerNumber": 3,
+      "SlotNumber": 3,
+      "PairNumber": 3,
+      "ModeNumber": 68,
+      "IsDio0Enabled": false,
+      "IsDio1Enabled": false,
+      "IsDio6Enabled": false,
+      "IsQuarantined": false,
+      "SegmentNumber": 2,
+      "IndexNumber": 0
+    },
+    {
+      "Version": 3,
+      "SensorId": 84941,
+      "SensorName": "Avanti Sensor",
+      "ChannelNames": [
+        "EMG RMS 1",
+        "IMP RMS 1",
+        "ACC X",
+        "ACC Y",
+        "ACC Z",
+        "GYRO X",
+        "GYRO Y",
+        "GYRO Z"
+      ],
+      "IsSelected": true,
+      "StickerNumber": 1,
+      "SlotNumber": 1,
+      "PairNumber": 1,
+      "ModeNumber": 68,
+      "IsDio0Enabled": false,
+      "IsDio1Enabled": false,
+      "IsDio6Enabled": false,
+      "IsQuarantined": false,
+      "SegmentNumber": 2,
+      "IndexNumber": 1
     }
   ]
 }
