@@ -26,6 +26,8 @@ services:
       - GODOT_PROJECT_DIR=/workspace/delsys-unimore/drone-game
       - PUBLIC_IMAGES_DIR=/workspace/delsys-unimore/public/images
       - SENSOR_CONFIG_PATH=/workspace/delsys-unimore/config/sensors.json
+      - LD_LIBRARY_PATH=/workspace/delsys-unimore/delsys_bridge/resources
+      - GODOT_DOCKING=${GODOT_DOCKING:-auto}
     volumes:
       - .:/workspace/delsys-unimore
       - ros2_build:/workspace/delsys-unimore/ros2_ws/build

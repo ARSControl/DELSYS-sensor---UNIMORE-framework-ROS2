@@ -21,6 +21,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     sudo \
     usbutils \
     psmisc \
+    libusb-1.0-0 \
+    libudev1 \
+    libasound2 \
+    libpulse0 \
     libxcb-xinerama0 \
     libxkbcommon-x11-0 \
     libgl1 \
@@ -66,6 +70,7 @@ ENV ROS_WS=/workspace/delsys-unimore/ros2_ws
 ENV GODOT_BIN=/usr/local/bin/godot
 ENV GODOT_PROJECT_DIR=/workspace/delsys-unimore/drone-game
 ENV PUBLIC_IMAGES_DIR=/workspace/delsys-unimore/public/images
+ENV LD_LIBRARY_PATH=/workspace/delsys-unimore/delsys_bridge/resources
 
 ENTRYPOINT ["bash", "-lc", "source /opt/ros/humble/setup.bash && if [ -f \"$ROS_WS/install/setup.bash\" ]; then source \"$ROS_WS/install/setup.bash\"; fi && cd \"$DELSYS_APP_ROOT\" && exec \"$@\"", "bash"]
 CMD ["bash"]

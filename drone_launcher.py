@@ -466,7 +466,8 @@ class ProcessManager:
         Spins up non-blocking child background shell commands. Employs stream scraping 
         threads to trigger ready signals whenever specific log signatures are matched.
         """
-        full = f"sudo -E bash -c '{cmd}'" if sudo else f"bash -c '{cmd}'"
+        use_sudo = sudo and hasattr(os, "geteuid") and os.geteuid() != 0
+        full = f"sudo -E bash -c '{cmd}'" if use_sudo else f"bash -c '{cmd}'"
         env = self._get_ros_env()
         
         env["TERM"] = "dumb"  
@@ -603,8 +604,7 @@ class MainWindow(QMainWindow):
     def _detect_godot_docking_support(self):
         """
         Detects whether the current X11 session exposes enough window-manager
-        metadata for wmctrl/xdotool based Godot docking. WSLg commonly omits
-        these EWMH properties, so Godot is left as a normal sibling window.
+        metadata for wmctrl/xdotool based Godot docking.
         """
         requested = os.environ.get("GODOT_DOCKING", "auto").strip().lower()
         if requested in {"0", "false", "no", "off"}:
@@ -636,7 +636,11 @@ class MainWindow(QMainWindow):
 
         detail = (probe.stderr or "").strip().replace("\n", " ")
         if requested in {"1", "true", "yes", "on"}:
-            print(f"[LAUNCHER] Godot docking requested but wmctrl is unsupported: {detail}", flush=True)
+            print(
+                "[LAUNCHER] Godot docking requested but the window manager "
+                f"does not expose X11 client lists. wmctrl detail: {detail}",
+                flush=True,
+            )
         else:
             print("[LAUNCHER] Godot docking disabled; window manager does not expose X11 client lists.", flush=True)
         return False

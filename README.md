@@ -7,23 +7,39 @@ Dockerized ROS 2, Delsys, and Godot demo for streaming Delsys EMG/IMU signals in
 ## Public Setup
 1. Copy `.env.example` to `.env` and fill `DELSYS_API_KEY` and `DELSYS_API_LICENSE` (the original script .ev.example is hidden, copy using: `cp .env.example .env` and modify using `nano .env` or `code .env`.
 2. Copy `config/sensors.example.json` to `config/sensors.json` and fill each Delsys sensor GUID prefix, logical `sensor_id`, and `role`.
-3. Build the Docker image:
+3. Add the Delsys Linux runtime libraries from the Delsys deployment package. If you have `DelsysLinuxDeploymentPackage_2_9_6_1086.zip` in the repository root, extract only the runtime files:
+   ```bash
+   python3 - <<'PY'
+   from pathlib import Path
+   from zipfile import ZipFile
+
+   zip_path = Path("DelsysLinuxDeploymentPackage_2_9_6_1086.zip")
+   resources = Path("delsys_bridge/resources")
+   files = {
+       "DelsysLinuxDeploymentPackage_2_9_6_1086/Delsys Linux/TrignoUSB/TrignoCentro.so": resources / "TrignoCentro.so",
+       "DelsysLinuxDeploymentPackage_2_9_6_1086/Delsys Linux/TrignoUSB/USBDrivers/libSiUSBXp.so": resources / "libSiUSBXp.so",
+       "DelsysLinuxDeploymentPackage_2_9_6_1086/Python-Examples/Console-Demo/resources/libnserial.so": resources / "libnserial.so",
+   }
+   with ZipFile(zip_path) as z:
+       for src, dst in files.items():
+           dst.write_bytes(z.read(src))
+           dst.chmod(0o755)
+   PY
+   ```
+4. Build the Docker image:
    ```bash
    make build
    ```
-4. Build the mounted ROS 2 workspace once:
+5. Build the mounted ROS 2 workspace once:
    ```bash
    make ros-build
    ```
-5. Start the application:
+6. Start the application:
    ```bash
    make up
    ```
 
 The Docker image downloads the official Godot 4.3 Linux binary during image build. No local Godot executable is required.
-
-### WSL2 / WSLg note
-On WSL2 with WSLg, the PyQt launcher and Godot can run without a separate Windows X server, but WSLg may not expose the X11 window-manager properties used to dock the Godot window into the PyQt panel. In that case the launcher disables docking automatically and Godot opens as a separate window. Set `GODOT_DOCKING=0` to force this behavior, or use a full external X11 server/window manager if embedded docking is required.
 
 ## Useful Commands
 - `make shell`: open an interactive shell in the runtime container.

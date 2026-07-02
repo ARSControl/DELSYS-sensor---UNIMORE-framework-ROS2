@@ -20,6 +20,13 @@ from Aero import AeroPy
 
 DELSYS_API_KEY = os.environ.get("DELSYS_API_KEY", "").strip()
 DELSYS_API_LICENSE = os.environ.get("DELSYS_API_LICENSE", "").strip()
+RESOURCE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), os.pardir, "resources"))
+REQUIRED_RESOURCE_FILES = (
+    "DelsysAPI.dll",
+    "TrignoCentro.so",
+    "libSiUSBXp.so",
+    "libnserial.so",
+)
 
 
 def _require_credentials():
@@ -29,6 +36,26 @@ def _require_credentials():
             "and set DELSYS_API_KEY and DELSYS_API_LICENSE."
         )
     return DELSYS_API_KEY, DELSYS_API_LICENSE
+
+
+def _require_runtime_resources():
+    missing = [
+        name for name in REQUIRED_RESOURCE_FILES
+        if not os.path.exists(os.path.join(RESOURCE_DIR, name))
+    ]
+    if missing:
+        raise RuntimeError(
+            "Delsys API runtime resources are missing from "
+            f"{RESOURCE_DIR}: {', '.join(missing)}. Extract the Linux API package "
+            "runtime libraries into delsys_bridge/resources before starting the bridge."
+        )
+
+    if not os.path.isdir("/dev/bus/usb"):
+        raise RuntimeError(
+            "USB devices are not visible at /dev/bus/usb inside this environment. "
+            "Attach the Delsys CentroUSB device to the host and ensure the container "
+            "runs with USB device access."
+        )
 
 
 class TrignoBase():
@@ -51,6 +78,7 @@ class TrignoBase():
 
     def Connect_Callback(self):
         """Callback to connect to the base"""
+        _require_runtime_resources()
         key, license_text = _require_credentials()
         self.TrigBase.ValidateBase(key, license_text)
 
