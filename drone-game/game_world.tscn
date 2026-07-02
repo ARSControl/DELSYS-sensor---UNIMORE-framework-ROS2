@@ -1,6 +1,6 @@
-[gd_scene load_steps=15 format=3 uid="uid://ce3awjeb1ydrs"]
+[gd_scene load_steps=17 format=3 uid="uid://ce3awjeb1ydrs"]
 
-[ext_resource type="PackedScene" uid="uid://dli56gxplt8ui" path="res://drone.glb" id="1_w4hf1"]
+[ext_resource type="PackedScene" uid="uid://q6cc2b6rt1tn" path="res://drone.tscn" id="1_w4hf1"]
 [ext_resource type="PackedScene" uid="uid://dvxkhpymbilst" path="res://ring_1.tscn" id="2_sca7v"]
 [ext_resource type="Script" path="res://course_manager.gd" id="3_hdvlt"]
 [ext_resource type="Script" path="res://ros_bridge.gd" id="4_uyfef"]
@@ -123,8 +123,10 @@ func restart_game():
 		drone.global_position = Vector3(0.0, 2.0, 10.0) # Adjust coordinates here if you require a different spawn vector
 		drone.rotation = Vector3.ZERO
 		
-		# Reset visual rotation smoothing interpolations if the drone contains child skeletal mesh elements
+		# Reset visual rotation smoothing interpolations if the drone contains child visual elements
 		var model = drone.get_node_or_null(\"Sketchfab_Scene\") 
+		if model == null:
+			model = drone.get_node_or_null(\"DroneBody\")
 		if model:
 			model.rotation = Vector3.ZERO
 	# Re-trigger track segment setups across Course Management handlers
@@ -160,6 +162,9 @@ var ros_velocity := Vector3.ZERO
 var ros_angular_z := 0.0
 const TILT_AMOUNT = 0.3
 var game_active := true
+var visual_model: Node3D = null
+var visual_model_warning_printed := false
+var show_debug_visuals := false
 
 # ROS2 Shared State Registers
 var ros_lx := 0.0
@@ -167,6 +172,88 @@ var ros_ly := 0.0
 var ros_lz := 0.0
 var ros_az := 0.0
 var use_ros := false
+
+func _ready():
+	_set_debug_visuals_visible(show_debug_visuals)
+	visual_model = _find_visual_model()
+	if visual_model:
+		_prepare_visual_model(visual_model)
+		print(\"Drone visual model loaded: \", visual_model.get_path())
+	else:
+		_warn_missing_visual_model()
+
+func _get_visual_model() -> Node3D:
+	if is_instance_valid(visual_model):
+		return visual_model
+
+	visual_model = _find_visual_model()
+	if visual_model:
+		_prepare_visual_model(visual_model)
+	else:
+		_warn_missing_visual_model()
+
+	return visual_model
+
+func _find_visual_model() -> Node3D:
+	var expected = get_node_or_null(\"Sketchfab_Scene\")
+	if expected is Node3D:
+		var fallback = get_node_or_null(\"DroneBody\")
+		if fallback is Node3D:
+			fallback.visible = false
+		return expected
+
+	var fallback = get_node_or_null(\"DroneBody\")
+	if fallback is Node3D:
+		fallback.visible = true
+		return fallback
+
+	for child in get_children():
+		if child is Node3D and _is_possible_visual_model(child):
+			return child
+
+	return null
+
+func _is_possible_visual_model(node: Node) -> bool:
+	return node.name != \"DirectionalLight3D\" and node.name != \"CSGBox3D\" and node.name != \"MeshInstance3D\" and node.name != \"CollisionShape3D\" and node.name != \"Camera3D\" and node.name != \"DebugMesh\"
+
+func _prepare_visual_model(model: Node3D):
+	model.visible = true
+
+	if model.name == \"DroneBody\":
+		if model is MeshInstance3D:
+			model.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		return
+
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(0.78, 0.82, 0.86, 1.0)
+	material.metallic = 0.15
+	material.roughness = 0.42
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+
+	var mesh_count := 0
+	for node in _collect_visual_nodes(model):
+		if node is Node3D:
+			node.visible = true
+		if node is MeshInstance3D and node.mesh:
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			node.material_override = material
+			mesh_count += 1
+
+	if mesh_count == 0:
+		push_warning(\"Drone visual model loaded, but no MeshInstance3D nodes were found under it.\")
+
+func _collect_visual_nodes(node: Node) -> Array:
+	var nodes := [node]
+	for child in node.get_children():
+		nodes.append_array(_collect_visual_nodes(child))
+	return nodes
+
+func _warn_missing_visual_model():
+	if visual_model_warning_printed:
+		return
+
+	visual_model_warning_printed = true
+	push_warning(\"Drone visual model is missing. Expected child 'Sketchfab_Scene' from res://drone.glb; check that drone-game/drone.glb was copied and imported on this PC.\")
 
 func set_ros_velocity(lx: float, ly: float, lz: float, az: float):
 	# Mapping formula: ros_value * speed
@@ -209,7 +296,10 @@ func _physics_process(delta):
 	move_and_slide()
 	
 	# Visual Model Tilting (LERP)
-	var model = $Sketchfab_Scene
+	var model = _get_visual_model()
+	if model == null:
+		return
+
 	var target_tilt_x = 0.0
 	var target_tilt_z = 0.0
 
@@ -240,9 +330,22 @@ func get_visual_center() -> Vector3:
 @onready var debug_mesh_node: MeshInstance3D = $DebugMesh
 
 func _process(_delta: float):
-	if OS.is_debug_build():
+	if show_debug_visuals:
 		_update_debug_visuals()
 		print_telemetry_live()
+	else:
+		_clear_debug_visuals()
+
+func _set_debug_visuals_visible(enabled: bool):
+	if debug_mesh_node:
+		debug_mesh_node.visible = enabled
+
+func _clear_debug_visuals():
+	if debug_mesh_node:
+		debug_mesh_node.visible = false
+		var imm_mesh: ImmediateMesh = debug_mesh_node.mesh
+		if imm_mesh:
+			imm_mesh.clear_surfaces()
 
 func print_telemetry_live():
 	var green = get_visual_center()
@@ -306,6 +409,14 @@ albedo_color = Color(0.196078, 0.54902, 0.196078, 1)
 [sub_resource type="BoxShape3D" id="BoxShape3D_1yi0u"]
 size = Vector3(0.4, 0.15, 0.4)
 
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_drone_body"]
+albedo_color = Color(0.08, 0.75, 1, 1)
+metallic = 0.2
+roughness = 0.35
+
+[sub_resource type="BoxMesh" id="BoxMesh_drone_body"]
+size = Vector3(12, 3, 12)
+
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_mqeal"]
 no_depth_test = true
 vertex_color_use_as_albedo = true
@@ -340,8 +451,11 @@ use_collision = true
 size = Vector3(100000, -100, 100000)
 material = SubResource("StandardMaterial3D_h7jch")
 
-[node name="MeshInstance3D" type="MeshInstance3D" parent="drone"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.07281, 0, -3.45517)
+[node name="DroneBody" type="MeshInstance3D" parent="drone"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 3.5, -3.5)
+visible = false
+material_override = SubResource("StandardMaterial3D_drone_body")
+mesh = SubResource("BoxMesh_drone_body")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="drone"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.18018, 0, -3.56026)

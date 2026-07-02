@@ -10,7 +10,7 @@ See [AeroPy Documentation](#AeroPy-Documentation)
 1. Install Python here: [Python 3.12.0](https://www.python.org/downloads/release/python-3120/).
 2. Navigate to the `/Delsys-Python-Demo` base directory
 3. Install dependencies using `python -m pip install -r requirements.txt`
-4. Open `/AeroPy/TrignoBase.py` and copy/paste the key/license strings provided by Delsys Inc. during system purchase. Contact [support](https://delsys.com/support/) if you have any issues.
+4. Set `DELSYS_API_KEY` and `DELSYS_API_LICENSE` in the project `.env` file. Contact [support](https://delsys.com/support/) if you have any issues.
 5. If you are using an IDE, set up your python interpreter/virtual environment from the settings.
 6. Make sure the Trigno base station or lite are plugged in, then Run `DelsysPythonDemo.py`
 
@@ -57,16 +57,17 @@ The `DelsysAPI.dll` must be inside of the project folder ie. resources/
 
 ```python
 """
-This class creates an instance of the Trigno base. Put your key and license here.
+This class creates an instance of the Trigno base. Credentials are loaded from environment variables.
 """
+import os
 import clr
 clr.AddReference("/resources/DelsysAPI")
 clr.AddReference("System.Collections")
 
 from Aero import AeroPy
 
-key = ""
-license = ""
+key = os.environ["DELSYS_API_KEY"]
+license = os.environ["DELSYS_API_LICENSE"]
 
 class TrignoBase():
     def __init__(self):
@@ -408,6 +409,6 @@ Certain Trigno channels exist during data streaming that have no use for the use
 
 Trigno Centro has BNC inputs on the back to enable synchronization and integrations with other software. See image below for the default trigger configuration for Aero. 
 
-![img.png](Images/centro_trigger_config.png)
+![img.png](../public/images/centro_trigger_config.png)
 &nbsp;<br>
 *When triggering is enabled, both input channels listen for rising signal at 3.3V. Sync output has a frequency of 74Hz at 3.3V.

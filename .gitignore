@@ -1,74 +1,46 @@
-# =========================
-# ROS2
-# =========================
-build/
-install/
-log/
+# Environment and local secrets
+.env
+config/sensors.json
 
-# =========================
 # Python
-# =========================
 __pycache__/
-*.pyc
+*.py[cod]
 *.pyo
 *.pyd
 *.so
+!delsys_bridge/resources/TrignoCentro.so
+!delsys_bridge/resources/libSiUSBXp.so
+!delsys_bridge/resources/libnserial.so
 venv/
-.env
+.venv/
 
-# =========================
-# VSCode / IDE
-# =========================
-.vscode/
-.idea/
-
-# =========================
-# Linux / misc
-# =========================
-.DS_Store
-*.swp
-
-# =========================
-# CSV outputs
-# =========================
-delsys-bridge/csv_test/
-
-# =========================
-# Godot exported binaries
-# =========================
-delsys-bridge/Godot_v4.3-stable_linux.x86_64
-delsys-bridge/Godot_v4.3-stable_linux.x86_64.zip
-
-# =========================
-# ROS2 generated files
-# =========================
+# ROS 2 generated files
+build/
+install/
+log/
+ros2_ws/build/
+ros2_ws/install/
+ros2_ws/log/
 **/build/
 **/install/
 **/log/
 
-delsys-bridge/Godot_v4.3-stable_linux.x86_64
+# Godot generated cache and local binaries
+drone-game/.godot/
+delsys_bridge/Godot_v*-stable_linux.x86_64
+delsys_bridge/Godot_v*-stable_linux.x86_64.zip
+Godot_v*-stable_linux.x86_64
+Godot_v*-stable_linux.x86_64.zip
+DelsysLinuxDeploymentPackage_*.zip
+*:Zone.Identifier
 
-# Python
-__pycache__/
-*.pyc
+# Generated or local data
+delsys_bridge/csv_test/
+*.csv
 
-# ROS2 build files
-ros2_ws/build/
-ros2_ws/install/
-ros2_ws/log/
-build/
-install/
-log/
-
-# Generated/test data
-delsys-bridge/csv_test/*.csv
-
-# Large local binaries
-delsys-bridge/Godot_v4.3-stable_linux.x86_64
-
-# Local Godot executable - do not version
-delsys_bridge/Godot_v4.3-stable_linux.x86_64
-delsys_bridge/Godot_v4.3-stable_linux.x86_64.zip
-
-# Generated/test CSV data
-delsys_bridge/csv_test/*.csv
+# Editors and OS files
+.vscode/
+.idea/
+.DS_Store
+*.swp
+*.swo

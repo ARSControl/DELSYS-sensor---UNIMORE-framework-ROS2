@@ -1,511 +1,269 @@
-# DELSYS Sensors in ROS2 Framework for Drone Control Demo
+<p align="center">
+  <img src="public/images/logo.png" alt="Delsys-Unimore Drone Demo logo" width="300">
+</p>
 
-## Overview
+# Delsys-Unimore Drone Demo
 
-This project demonstrates the integration of **Delsys Trigno sensors** within a **ROS2-based robotic control framework** through an interactive drone game.
+> **Plug-and-play Docker workflow for Delsys Trigno, ROS 2, and Godot.**  
+> Stream EMG and IMU signals from Delsys hardware, process them through ROS 2, and control a Godot drone visualization from a single launcher.
 
-The demo showcases how wearable biosignal sensors can be used to control a virtual drone in real time:
+The project is intended to run as a local hardware product: configure credentials, map sensors, build once, and start the application with `make up`.
 
-* **IMU sensor** → controls the drone direction and movement.
-* **EMG sensor** → controls speed boosts through real-time muscle activation.
-* **ROS2** handles the complete data acquisition and processing pipeline.
-* **Godot Engine** provides the visualization and gameplay environment.
+> [!NOTE]
+> Docker is the recommended workflow. The image includes ROS 2 Humble, Godot 4.3, PyQt dependencies, rosbridge, and the native libraries required by the Delsys bridge.
 
-The goal is to provide a complete example of a Human-Machine Interface (HMI) based on physiological signals and ROS2 communication.
+## ✨ Features
 
----
+- 🐳 **Dockerized runtime** with ROS 2 Humble and Godot 4.3.
+- 📡 **Delsys Trigno bridge** for hardware scanning, channel mapping, and live socket streaming.
+- 🧠 **EMG processing** with MVC calibration and normalized activation topics.
+- 🧭 **IMU processing** with neutral-position calibration and accelerometer/gyroscope topics.
+- 🎛️ **PyQt control HUD** for startup status, calibration, recording, and telemetry.
+- 🚁 **Godot drone visualization** driven by ROS topic `/drone/cmd_vel`.
+- 🔌 **Dynamic ROS topic creation** based on the configured sensor IDs and roles.
 
-## System Architecture
+## 🧱 Repository Layout
 
 ```text
-Delsys Trigno Sensors
-          │
-          ▼
-delsys_connector_socket_ros.py
-          │
-          ├── TCP 9001 → imu_processing_node
-          ├── TCP 9002 → emg_processing_node
-          └── TCP 9003 → drone_controller_node
-                          │
-                          ▼
-                     cmd_vel
-                          │
-                          ▼
-                 ROSBridge WebSocket
-                          │
-                          ▼
-                      Godot Game
+docker/          Docker image definition for ROS 2, Godot, PyQt, and Delsys runtime dependencies
+delsys_bridge/  Delsys API integration, hardware socket bridge, HUD code, and calibration state
+ros2_ws/         ROS 2 workspace with interfaces, EMG processing, IMU processing, and drone control
+drone-game/      Godot project, scenes, scripts, and native game assets
+public/images/   Images used by the launcher UI and documentation
+config/          Tracked config examples only; local hardware config is ignored
 ```
 
-### Communication Logic
+> [!TIP]
+> For normal use, you only need to edit `.env` and `config/sensors.json`. Everything else is already wired through Docker Compose and the Makefile.
 
-The system uses three dedicated TCP ports:
+## ✅ Requirements
 
-| Port | Purpose                                                    |
-| ---- | ---------------------------------------------------------- |
-| 9001 | IMU data stream                                            |
-| 9002 | EMG data stream                                            |
-| 9003 | Control messages, recording commands, calibration commands |
+- Linux host with Docker and the Docker Compose plugin.
+- X11 display access for the PyQt launcher and Godot window.
+- Delsys Trigno base connected over USB.
+- Paired Delsys sensors for the roles you want to use.
+- Valid Delsys API key and license.
 
-Required ROS nodes:
+> [!IMPORTANT]
+> The Delsys runtime files required by the bridge are already included in `delsys_bridge/resources/`. You do not need to extract SDK files during normal setup.
 
-| Port | ROS Node              |
-| ---- | --------------------- |
-| 9001 | imu_processing_node   |
-| 9002 | emg_processing_node   |
-| 9003 | drone_controller_node |
+> [!NOTE]
+> The Docker image downloads the official Godot 4.3 Linux binary during image build. No local Godot installation is required.
 
-The Delsys bridge communicates through sockets with the ROS nodes:
+## 🚀 Quick Start
 
-* `imu_processing_node`
-* `emg_processing_node`
-
-These nodes publish ROS topics.
-
-The `drone_controller_node` subscribes to those topics, processes the information, and generates a `cmd_vel` command.
-
-The command is sent through **ROSBridge** and consumed by **Godot** to control the virtual drone.
-
----
-
-# Requirements
-
-## Operating System
-
-Linux PC:
-
-* Ubuntu 22.04
-
-## ROS
-
-* ROS2 Humble
-
-## Python
-
-* Python 3.10.12
-
----
-
-# Required Dependencies
-
-Install the following packages:
+### 1. Create `.env`
 
 ```bash
-sudo apt-get update
-
-sudo apt-get install -y wmctrl xdotool
-
-sudo apt install -y ros-humble-rosbridge-server
-
-pip install PyQt5
+cp .env.example .env
 ```
 
----
+Edit `.env` and set your Delsys credentials:
 
-# Godot Version
+```text
+DELSYS_API_KEY=your-api-key
+DELSYS_API_LICENSE=your-license
+```
 
-This project was developed and tested with:
+### 2. Create `config/sensors.json`
 
 ```bash
-Godot_v4.3-stable_linux.x86_64
+cp config/sensors.example.json config/sensors.json
 ```
 
-The executable must be placed inside:
+Edit `config/sensors.json` with each Delsys sensor GUID prefix, logical sensor ID, and role:
 
-```text
-delsys_bridge/
-```
-
-Example:
-
-```text
-delsys_bridge/
-├── Godot_v4.3-stable_linux.x86_64
-├── AeroPy/
-├── delsys_connector_socket_ros.py
-└── ...
-```
-
----
-
-# Delsys License Configuration
-
-Before running the project, you must insert your Delsys license information.
-
-Edit:
-
-```text
-delsys_bridge/AeroPy/TrignoBase.py
-```
-
-and add your:
-
-* License Key
-* License Information
-
-To obtain a valid license contact Delsys:
-
-Europe:
-
-https://delsyseurope.com/
-
-USA:
-
-https://delsys.com/
-
----
-
-# Sensor GUID Configuration
-
-Before using your own Trigno sensors, you must update the hardware mapping.
-
-Edit:
-
-```text
-delsys_bridge/delsys_connector_socket_ros.py
-```
-
-Locate the mapping dictionary near the beginning of the file.
-
-The mapping associates:
-
-```python
-Hardware GUID  -> Logical Sticker ID
-```
-
-Example:
-
-```python
-sensor_map = {
-    "GUID_SENSOR_A": 1,
-    "GUID_SENSOR_B": 2,
+```json
+{
+  "sensors": [
+    {
+      "guid_prefix": "replace-with-imu-sensor-guid-prefix",
+      "sensor_id": 1,
+      "role": "IMU"
+    },
+    {
+      "guid_prefix": "replace-with-emg-sensor-guid-prefix",
+      "sensor_id": 2,
+      "role": "EMG"
+    }
+  ]
 }
 ```
 
-Update the GUIDs with your own sensors.
+> [!TIP]
+> Use stable `sensor_id` values. They become part of the ROS topic names, for example `/emg2` or `/accx1`.
 
-This mapping is fundamental because the entire ROS pipeline identifies sensors using the logical sticker numbers.
-
----
-
-# Launching the Demo
-
-The entire system can be launched through:
+### 3. Build the Docker image
 
 ```bash
-python3 drone_launcher.py
+make build
 ```
 
-The launcher automatically:
-
-1. Builds the ROS workspace.
-2. Starts ROSBridge.
-3. Starts EMG processing.
-4. Starts IMU processing.
-5. Starts the Drone Controller.
-6. Starts the Delsys bridge.
-7. Opens the Godot simulation.
-8. Displays the integrated monitoring GUI.
-
----
-
-# Sensor Assignment Logic
-
-The demo follows a simple convention:
-
-| Sticker Number | Function   |
-| -------------- | ---------- |
-| Odd Number     | IMU Sensor |
-| Even Number    | EMG Sensor |
-
-Example:
-
-| Sticker | Usage |
-| ------- | ----- |
-| 1       | IMU   |
-| 2       | EMG   |
-| 3       | IMU   |
-| 4       | EMG   |
-
----
-
-# Sensor Configuration
-
-Sensors should be configured as:
-
-```text
-EMG RMS (148 Hz, 100 ms window)
-Skin Check (74 Hz)
-Accelerometer ±2g (296 Hz)
-Gyroscope ±250 dps (296 Hz)
-EMG Range ±11 mV
-Bandpass 20–450 Hz
-```
-
----
-
-# Why RMS EMG?
-
-```text
-EMG RMS (148 Hz, 100 ms window)
-```
-
-provides several advantages:
-
-* RMS already computed onboard by the sensor.
-* Direct measurement of muscle activation intensity.
-* No software downsampling required.
-* Reduced CPU load.
-* Smooth signal ready for real-time control.
-
-This makes it ideal for mapping muscle contraction intensity to drone speed.
-
----
-
-# EMG Range Selection
-
-## ±11 mV RMS
-
-Advantages:
-
-* More robust.
-* Handles strong contractions without saturation.
-* Easier MVC calibration.
-* Recommended for:
-
-  * Biceps
-  * Quadriceps
-  * Forearm muscles
-
-Disadvantages:
-
-* Lower sensitivity for weak contractions.
-
----
-
-# Accelerometer Configuration
-
-The accelerometer range is expressed in multiples of gravity:
-
-```text
-1g = 9.81 m/s²
-```
-
-## ±2g
-
-Maximum measurable acceleration:
-
-```text
-±19.6 m/s²
-```
-
-Advantages:
-
-* Highest resolution.
-* Ideal for normal arm movements.
-
----
-
-# Gyroscope Configuration
-
-The gyroscope range is expressed in:
-
-```text
-Degrees Per Second (dps)
-```
-
-## ±250 dps
-
-Advantages:
-
-* Highest angular resolution.
-* Best for controlled arm movements.
-
----
-
-# Manual Startup Procedure
-
-If needed, the system can also be started manually.
-
----
-
-## 1. Build ROS Workspace
-
-From:
-
-```text
-ros2_ws
-```
-
-run:
+### 4. Build the ROS 2 workspace
 
 ```bash
-colcon build
-
-source install/setup.bash
+make ros-build
 ```
 
----
-
-## 2. Start EMG Node
+### 5. Start the application
 
 ```bash
-source /opt/ros/humble/setup.bash
-source install/setup.bash
-
-ros2 run emg_processing emg_processing_node
+make up
 ```
 
----
+The launcher opens the PyQt control interface, starts the ROS 2 pipeline, starts rosbridge, connects to the Delsys bridge, and starts the Godot drone visualization.
 
-## 3. Start IMU Node
+## ⚙️ Configuration
 
-Open a second terminal:
+### `.env`
+
+The `.env` file is loaded by Docker Compose and is intentionally ignored by Git.
+
+Required values:
+
+| Variable | Purpose |
+| --- | --- |
+| `DELSYS_API_KEY` | Delsys API key used to validate the Trigno base |
+| `DELSYS_API_LICENSE` | Delsys API license string |
+
+Optional overrides are already listed in `.env.example` and normally do not need to be changed:
+
+- `DELSYS_APP_ROOT`
+- `ROS_WS`
+- `GODOT_BIN`
+- `GODOT_PROJECT_DIR`
+- `PUBLIC_IMAGES_DIR`
+- `SENSOR_CONFIG_PATH`
+
+### `config/sensors.json`
+
+The real sensor config is ignored by Git. Copy `config/sensors.example.json` and edit the local copy.
+
+| Field | Purpose |
+| --- | --- |
+| `guid_prefix` | Prefix of the Delsys sensor GUID matched against discovered hardware |
+| `sensor_id` | Stable logical numeric ID used in ROS topic names |
+| `role` | Sensor role: `EMG` or `IMU` |
+
+Example topic mapping:
+
+| Config entry | Generated topics |
+| --- | --- |
+| `{"sensor_id": 1, "role": "IMU"}` | `/accx1`, `/accy1`, `/accz1`, `/gyrox1`, `/gyroy1`, `/gyroz1` |
+| `{"sensor_id": 2, "role": "EMG"}` | `/emg2` |
+
+> [!WARNING]
+> Do not commit real sensor GUIDs. `config/sensors.json` is local hardware configuration and must stay private.
+
+## 🕹️ Daily Workflow
+
+Start the application:
 
 ```bash
-source /opt/ros/humble/setup.bash
-source install/setup.bash
-
-ros2 run imu_processing imu_processing_node
+make up
 ```
 
----
+In the launcher:
 
-## 4. Start Drone Controller
+1. Wait for all startup services to become ready.
+2. Calibrate the IMU while holding the sensor in the neutral position.
+3. Calibrate EMG with the requested MVC effort.
+4. Start the recording/control session from the HUD.
+5. Stop the session before recalibrating or shutting down.
 
-Open a third terminal:
+Useful commands:
+
+| Command | Purpose |
+| --- | --- |
+| `make logs` | Follow service logs |
+| `make shell` | Open an interactive shell in the runtime container |
+| `make down` | Stop the service |
+| `make clean` | Remove the service and ROS build volumes |
+
+> [!CAUTION]
+> `make clean` removes Compose volumes, including ROS build outputs. Use it only when you intentionally want a clean rebuild.
+
+## 🛰️ Runtime Architecture
+
+Docker Compose runs one privileged host-network container with the repository mounted at `/workspace/delsys-unimore`.
+
+`drone_launcher.py` starts:
+
+- ROS 2 processing nodes from `ros2_ws`.
+- rosbridge websocket server.
+- Delsys socket bridge.
+- PyQt launcher/HUD.
+- Godot project from `drone-game/`.
+
+Local ports:
+
+| Port | Purpose |
+| --- | --- |
+| `9001` | IMU processing input |
+| `9002` | EMG processing input |
+| `9003` | Drone controller input |
+| `9004` | GUI-to-Delsys bridge commands |
+| `9090` | rosbridge websocket |
+
+Important ROS topics:
+
+| Topic | Purpose |
+| --- | --- |
+| `/emg<sensor_id>` | Normalized EMG activation for an EMG sensor |
+| `/accx<sensor_id>` to `/gyroz<sensor_id>` | IMU accelerometer and gyroscope channels |
+| `/drone/cmd_vel` | Drone velocity command consumed by Godot |
+| `/drone/orientation` | Drone orientation telemetry |
+| `/recording_trigger` | Recording/control session state |
+| `/score` | Game score telemetry |
+| `/sensor_info` | Runtime sensor-role announcements |
+
+## 🛠️ Development Notes
+
+Build the image after Dockerfile or dependency changes:
 
 ```bash
-source /opt/ros/humble/setup.bash
-source install/setup.bash
-
-ros2 run drone_controller drone_controller_node
+make build
 ```
 
----
+Rebuild the ROS workspace after ROS package or interface changes:
 
-## 5. Start the Monitoring GUI
+```bash
+make ros-build
+```
 
-Inside:
+Open a container shell for diagnostics:
+
+```bash
+make shell
+```
+
+Inside the container, the ROS workspace is available at:
 
 ```text
-delsys_bridge
+/workspace/delsys-unimore/ros2_ws
 ```
 
-run:
+The Compose file stores ROS build artifacts in named volumes:
 
-```bash
-source /opt/ros/humble/setup.bash
+- `ros2_build`
+- `ros2_install`
+- `ros2_log`
 
-source ~/delsys-unimore/ros2_ws/install/setup.bash
+This keeps generated ROS files out of the source tree while preserving build output across normal container restarts.
 
-python3 hud.py
-```
+## 🔐 Security And Publication
 
----
+Never commit:
 
-## 6. Start Delsys Sensor Acquisition
+- `.env`
+- `config/sensors.json`
+- Real Delsys API credentials
+- Real sensor GUIDs
+- Local CSV/session captures
+- Hardware-specific private configuration
 
-Inside:
+> [!IMPORTANT]
+> Treat `delsys_bridge/mvc_config.json` as calibration data. Do not edit or publish it unless that is intentional.
 
-```text
-delsys_bridge
-```
-
-become root:
-
-```bash
-sudo su
-```
-
-then run:
-
-```bash
-python3 delsys_connector_socket_ros.py
-```
-
-The bridge will:
-
-* Scan sensors.
-* Assign IMU and EMG roles.
-* Perform IMU calibration.
-* Perform EMG calibration.
-* Start/stop recording sessions.
-
----
-
-## 7. Start ROSBridge
-
-From:
-
-```text
-ros2_ws
-```
-
-run:
-
-```bash
-source /opt/ros/humble/setup.bash
-
-source install/setup.bash
-
-ros2 launch rosbridge_server rosbridge_websocket_launch.xml
-```
-
----
-
-## 8. Start Godot
-
-Inside:
-
-```text
-delsys_bridge
-```
-
-run:
-
-```bash
-./Godot_v4.3-stable_linux.x86_64
-```
-
----
-
-# Godot–ROS Integration
-
-The project uses:
-
-```text
-godot_ros
-```
-
-to subscribe to ROS topics.
-
-The drone receives movement commands generated from:
-
-```text
-IMU → ROS2 → drone_controller → cmd_vel → Godot
-```
-
-while EMG activity is used to modulate speed and boost behaviour.
-
----
-
-# Main Components
-
-| Component                      | Purpose                    |
-| ------------------------------ | -------------------------- |
-| delsys_connector_socket_ros.py | Delsys sensor acquisition  |
-| imu_processing_node            | IMU processing             |
-| emg_processing_node            | EMG processing             |
-| drone_controller_node          | Drone control logic        |
-| rosbridge_server               | ROS ↔ Godot communication  |
-| drone_launcher.py              | Complete system launcher   |
-| Godot                          | Visualization and gameplay |
-
----
-
-# Authors
-
-University of Modena and Reggio Emilia (UNIMORE) - Alessandra Fava
-
-Human–Machine Interaction Demo using Delsys Trigno Sensors, ROS2 Humble and Godot Engine.
+> [!WARNING]
+> Confirm redistribution rights before publishing `delsys_bridge/resources/`. It contains Delsys SDK runtime binaries that may be subject to Delsys licensing terms.
