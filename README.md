@@ -5,7 +5,7 @@ Dockerized ROS 2, Delsys, and Godot demo for streaming Delsys EMG/IMU signals in
 ## PREREQUIREMENT: Docker installed
 
 ## Public Setup
-1. Copy `.env.example` to `.env` and fill `DELSYS_API_KEY` and `DELSYS_API_LICENSE`.
+1. Copy `.env.example` to `.env` and fill `DELSYS_API_KEY` and `DELSYS_API_LICENSE` (the original script .ev.example is hidden, copy using: `cp .env.example .env` and modify using `nano .env` or `code .env`.
 2. Copy `config/sensors.example.json` to `config/sensors.json` and fill each Delsys sensor GUID prefix, logical `sensor_id`, and `role`.
 3. Build the Docker image:
    ```bash
