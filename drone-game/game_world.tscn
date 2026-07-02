@@ -173,6 +173,7 @@ var use_ros := false
 func _ready():
 	visual_model = _find_visual_model()
 	if visual_model:
+		_prepare_visual_model(visual_model)
 		print(\"Drone visual model loaded: \", visual_model.get_path())
 	else:
 		_warn_missing_visual_model()
@@ -182,7 +183,9 @@ func _get_visual_model() -> Node3D:
 		return visual_model
 
 	visual_model = _find_visual_model()
-	if visual_model == null:
+	if visual_model:
+		_prepare_visual_model(visual_model)
+	else:
 		_warn_missing_visual_model()
 
 	return visual_model
@@ -200,6 +203,33 @@ func _find_visual_model() -> Node3D:
 
 func _is_possible_visual_model(node: Node) -> bool:
 	return node.name != \"DirectionalLight3D\" and node.name != \"CSGBox3D\" and node.name != \"MeshInstance3D\" and node.name != \"CollisionShape3D\" and node.name != \"Camera3D\" and node.name != \"DebugMesh\"
+
+func _prepare_visual_model(model: Node3D):
+	model.visible = true
+
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(0.78, 0.82, 0.86, 1.0)
+	material.metallic = 0.15
+	material.roughness = 0.42
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+
+	var mesh_count := 0
+	for node in _collect_visual_nodes(model):
+		if node is Node3D:
+			node.visible = true
+		if node is MeshInstance3D and node.mesh:
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			node.material_override = material
+			mesh_count += 1
+
+	if mesh_count == 0:
+		push_warning(\"Drone visual model loaded, but no MeshInstance3D nodes were found under it.\")
+
+func _collect_visual_nodes(node: Node) -> Array:
+	var nodes := [node]
+	for child in node.get_children():
+		nodes.append_array(_collect_visual_nodes(child))
+	return nodes
 
 func _warn_missing_visual_model():
 	if visual_model_warning_printed:

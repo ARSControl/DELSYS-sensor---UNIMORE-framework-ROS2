@@ -1226,6 +1226,7 @@ class MainWindow(QMainWindow):
             "--path", GODOT_PROJECT_DIR,
             "--display-driver", "x11",
             "--rendering-driver", "opengl3",
+            "--rendering-method", "gl_compatibility",
             "--windowed",
             "--disable-vsync",
             "--resolution", f"{godot_width}x{godot_height}",
