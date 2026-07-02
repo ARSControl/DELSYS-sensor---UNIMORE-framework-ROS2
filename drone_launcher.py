@@ -1282,8 +1282,62 @@ class MainWindow(QMainWindow):
             else:
                 QTimer.singleShot(80, self._hide_godot_if_focus_left_app)
 
+    def _expected_godot_import_path(self, import_file: str):
+        """Returns the generated Godot cache path declared by a .import file."""
+        try:
+            with open(import_file, "r", encoding="utf-8") as f:
+                content = f.read()
+        except OSError as exc:
+            print(f"[LAUNCHER] Godot import metadata unavailable: {exc}", flush=True)
+            return None
+
+        match = re.search(r'^path="res://([^"]+)"', content, flags=re.MULTILINE)
+        if not match:
+            print(f"[LAUNCHER] Godot import metadata has no cache path: {import_file}", flush=True)
+            return None
+
+        return os.path.join(GODOT_PROJECT_DIR, match.group(1))
+
+    def _ensure_godot_import_cache(self):
+        """
+        Godot runtime builds cannot load imported scenes until the editor/import step
+        has generated .godot/imported resources for source assets such as drone.glb.
+        """
+        import_file = os.path.join(GODOT_PROJECT_DIR, "drone.glb.import")
+        expected_cache = self._expected_godot_import_path(import_file)
+        if expected_cache and os.path.exists(expected_cache):
+            return
+
+        print("[LAUNCHER] Godot import cache missing; running headless import preflight...", flush=True)
+        cmd = [GODOT_BIN, "--headless", "--path", GODOT_PROJECT_DIR, "--import", "--quit"]
+
+        try:
+            result = subprocess.run(
+                cmd,
+                cwd=GODOT_PROJECT_DIR,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                timeout=60,
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            print(f"[LAUNCHER] Godot import preflight failed to run: {exc}", flush=True)
+            return
+
+        for line in result.stdout.splitlines():
+            if line.strip():
+                print(f"[godot-import] {line}", flush=True)
+
+        if result.returncode != 0:
+            print(f"[LAUNCHER] Godot import preflight exited with code {result.returncode}", flush=True)
+        elif expected_cache and not os.path.exists(expected_cache):
+            print(f"[LAUNCHER] Godot import preflight completed but cache is still missing: {expected_cache}", flush=True)
+
     def _on_system_ready(self):
         """Triggers immediately once the launch sequence finishes to spin up and embed the simulation app."""
+        self._ensure_godot_import_cache()
+
         self._godot_process = QProcess(self)
         self._godot_process.setProcessChannelMode(QProcess.MergedChannels)
         self._godot_process.readyReadStandardOutput.connect(self._read_godot_output)
