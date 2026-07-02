@@ -22,6 +22,9 @@ Dockerized ROS 2, Delsys, and Godot demo for streaming Delsys EMG/IMU signals in
 
 The Docker image downloads the official Godot 4.3 Linux binary during image build. No local Godot executable is required.
 
+### WSL2 / WSLg note
+On WSL2 with WSLg, the PyQt launcher and Godot can run without a separate Windows X server, but WSLg may not expose the X11 window-manager properties used to dock the Godot window into the PyQt panel. In that case the launcher disables docking automatically and Godot opens as a separate window. Set `GODOT_DOCKING=0` to force this behavior, or use a full external X11 server/window manager if embedded docking is required.
+
 ## Useful Commands
 - `make shell`: open an interactive shell in the runtime container.
 - `make logs`: follow the Compose service logs.

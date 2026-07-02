@@ -555,6 +555,7 @@ class MainWindow(QMainWindow):
         self._godot_process = None
         self._godot_started_at = None
         self._godot_hidden_for_minimize = False
+        self._godot_docking_enabled = self._detect_godot_docking_support()
         self._ui_scale = 1.0
 
         self._pm = ProcessManager(ready_cb=self._on_process_ready)
@@ -579,9 +580,11 @@ class MainWindow(QMainWindow):
 
         # Setup structural window-docking loops to snap the external game process into place
         self._godot_wid = None
-        self._dock_timer = QTimer()
-        self._dock_timer.timeout.connect(self._sync_godot_window)
-        self._dock_timer.start(30)
+        self._dock_timer = None
+        if self._godot_docking_enabled:
+            self._dock_timer = QTimer()
+            self._dock_timer.timeout.connect(self._sync_godot_window)
+            self._dock_timer.start(30)
         self._last_geom = None
         self._godot_resize_until = 0.0
 
@@ -597,10 +600,53 @@ class MainWindow(QMainWindow):
     def _on_process_ready(self, name: str): 
         self._step_event.set()
 
+    def _detect_godot_docking_support(self):
+        """
+        Detects whether the current X11 session exposes enough window-manager
+        metadata for wmctrl/xdotool based Godot docking. WSLg commonly omits
+        these EWMH properties, so Godot is left as a normal sibling window.
+        """
+        requested = os.environ.get("GODOT_DOCKING", "auto").strip().lower()
+        if requested in {"0", "false", "no", "off"}:
+            print("[LAUNCHER] Godot docking disabled by GODOT_DOCKING.", flush=True)
+            return False
+
+        if not os.environ.get("DISPLAY"):
+            print("[LAUNCHER] DISPLAY is not set; Godot docking disabled.", flush=True)
+            return False
+
+        try:
+            probe = subprocess.run(
+                ["wmctrl", "-l"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+                text=True,
+                timeout=1.0,
+                check=False,
+            )
+        except Exception as exc:
+            if requested in {"1", "true", "yes", "on"}:
+                print(f"[LAUNCHER] Godot docking requested but wmctrl probe failed: {exc}", flush=True)
+            else:
+                print(f"[LAUNCHER] Godot docking disabled; wmctrl probe failed: {exc}", flush=True)
+            return False
+
+        if probe.returncode == 0:
+            return True
+
+        detail = (probe.stderr or "").strip().replace("\n", " ")
+        if requested in {"1", "true", "yes", "on"}:
+            print(f"[LAUNCHER] Godot docking requested but wmctrl is unsupported: {detail}", flush=True)
+        else:
+            print("[LAUNCHER] Godot docking disabled; window manager does not expose X11 client lists.", flush=True)
+        return False
+
     def _find_godot_window(self):
         """Queries the Linux X11 display manager via wmctrl to track the native Godot window ID."""
+        if not self._godot_docking_enabled:
+            return None
         try:
-            out = subprocess.check_output("wmctrl -l", shell=True).decode()
+            out = subprocess.check_output(["wmctrl", "-l"], stderr=subprocess.DEVNULL, text=True, timeout=0.5)
             for line in out.splitlines():
                 if "drone-game" in line.lower(): return line.split()[0]
         except: pass
@@ -611,6 +657,8 @@ class MainWindow(QMainWindow):
         Tracks the global layout position coordinates of the master host widget, 
         forcing the X11 system engine to move the standalone Godot app directly into those bounds.
         """
+        if not self._godot_docking_enabled:
+            return
         if not self._godot_wid: return
         top_left = self.godot_host.mapToGlobal(self.godot_host.rect().topLeft())
         x, y = top_left.x(), top_left.y()
@@ -630,6 +678,8 @@ class MainWindow(QMainWindow):
         self._last_geom = geom
 
     def _hide_godot_window(self):
+        if not self._godot_docking_enabled:
+            return
         if not self._godot_wid or self._godot_hidden_for_minimize:
             return
         subprocess.call(["wmctrl", "-i", "-r", self._godot_wid, "-b", "remove,above"],
@@ -639,6 +689,8 @@ class MainWindow(QMainWindow):
         self._godot_hidden_for_minimize = True
 
     def _show_godot_window(self):
+        if not self._godot_docking_enabled:
+            return
         if not self._godot_wid:
             return
         if self._godot_hidden_for_minimize:
@@ -651,29 +703,39 @@ class MainWindow(QMainWindow):
         self._move_resize_godot(force=True)
 
     def _active_x11_window(self):
+        if not self._godot_docking_enabled:
+            return None
         try:
             return subprocess.check_output(["xdotool", "getactivewindow"], text=True, timeout=0.2).strip()
         except Exception:
             return None
 
     def _godot_window_decimal_id(self):
+        if not self._godot_docking_enabled:
+            return None
         try:
             return str(int(self._godot_wid, 16)) if self._godot_wid else None
         except Exception:
             return None
 
     def _godot_or_launcher_active(self):
+        if not self._godot_docking_enabled:
+            return True
         if self.isActiveWindow() and not self.isMinimized():
             return True
         return self._active_x11_window() == self._godot_window_decimal_id()
 
     def _hide_godot_if_focus_left_app(self):
+        if not self._godot_docking_enabled:
+            return
         if self.isMinimized() or self._godot_or_launcher_active():
             return
         self._hide_godot_window()
 
     def _raise_godot(self):
         """Keeps Godot above this launcher while the app pair is active."""
+        if not self._godot_docking_enabled:
+            return
         if self._godot_wid:
             if self._godot_or_launcher_active():
                 subprocess.call(["wmctrl", "-i", "-r", self._godot_wid, "-b", "add,above"],
@@ -1122,6 +1184,10 @@ class MainWindow(QMainWindow):
         Runs continuously in the background to handle the X11 embedding logic.
         Snaps the external Godot simulation window into the designated PyQt container layout.
         """
+        if not self._godot_docking_enabled:
+            if self._dock_timer:
+                self._dock_timer.stop()
+            return
         if self._godot_hidden_for_minimize:
             return
         if not self._godot_wid:
