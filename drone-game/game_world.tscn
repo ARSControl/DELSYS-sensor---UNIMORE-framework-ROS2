@@ -160,6 +160,8 @@ var ros_velocity := Vector3.ZERO
 var ros_angular_z := 0.0
 const TILT_AMOUNT = 0.3
 var game_active := true
+var visual_model: Node3D = null
+var visual_model_warning_printed := false
 
 # ROS2 Shared State Registers
 var ros_lx := 0.0
@@ -167,6 +169,44 @@ var ros_ly := 0.0
 var ros_lz := 0.0
 var ros_az := 0.0
 var use_ros := false
+
+func _ready():
+	visual_model = _find_visual_model()
+	if visual_model:
+		print(\"Drone visual model loaded: \", visual_model.get_path())
+	else:
+		_warn_missing_visual_model()
+
+func _get_visual_model() -> Node3D:
+	if is_instance_valid(visual_model):
+		return visual_model
+
+	visual_model = _find_visual_model()
+	if visual_model == null:
+		_warn_missing_visual_model()
+
+	return visual_model
+
+func _find_visual_model() -> Node3D:
+	var expected = get_node_or_null(\"Sketchfab_Scene\")
+	if expected is Node3D:
+		return expected
+
+	for child in get_children():
+		if child is Node3D and _is_possible_visual_model(child):
+			return child
+
+	return null
+
+func _is_possible_visual_model(node: Node) -> bool:
+	return node.name != \"DirectionalLight3D\" and node.name != \"CSGBox3D\" and node.name != \"MeshInstance3D\" and node.name != \"CollisionShape3D\" and node.name != \"Camera3D\" and node.name != \"DebugMesh\"
+
+func _warn_missing_visual_model():
+	if visual_model_warning_printed:
+		return
+
+	visual_model_warning_printed = true
+	push_warning(\"Drone visual model is missing. Expected child 'Sketchfab_Scene' from res://drone.glb; check that drone-game/drone.glb was copied and imported on this PC.\")
 
 func set_ros_velocity(lx: float, ly: float, lz: float, az: float):
 	# Mapping formula: ros_value * speed
@@ -209,7 +249,10 @@ func _physics_process(delta):
 	move_and_slide()
 	
 	# Visual Model Tilting (LERP)
-	var model = $Sketchfab_Scene
+	var model = _get_visual_model()
+	if model == null:
+		return
+
 	var target_tilt_x = 0.0
 	var target_tilt_z = 0.0
 
